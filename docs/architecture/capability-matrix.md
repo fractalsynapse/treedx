@@ -20,7 +20,7 @@ required by the route itself.
 | POST | `/api/v1/policy/refresh` | `PolicyController.refresh` | `policy:write` | no | no | no | no | no | `policy.refreshed` | implement revocation payload |
 | GET | `/api/v1/policy/capabilities` | `CapabilityController.capabilities` | `policy:read` | no | no | no | no | no | none | none |
 | GET | `/api/v1/policy/grants` | `CapabilityController.grants` | `policy:read` | optional | no | no | no | no | none | none |
-| POST | `/api/v1/policy/grants` | `CapabilityController.put_grant` | `policy:write` | optional | no | no | no | no | `policy.grant.updated` | add revocation fields |
+| POST | `/api/v1/policy/grants` | `CapabilityController.put_grant` | `policy:write` | optional | no | no | no | no | `policy.grant.updated`, `auth.repository_credential_issued` | Write grants or issue a credential for an active content grant on one repository |
 | GET | `/api/v1/audit/events` | `AuditController.events` | `audit:read` | optional | no | no | no | no | none | ensure redaction |
 | POST | `/api/v1/federation/query/plan` | `FederationController.plan_query` | `query:federated` | yes | yes | yes | no | no | federation planning audit | leakage tests |
 | GET | `/api/v1/node` | `NodeController.show` | `registry:read` | no | no | no | no | no | none | none |

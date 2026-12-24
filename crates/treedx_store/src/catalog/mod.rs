@@ -128,6 +128,7 @@ pub fn seed_dev_records(
         &cap_id,
         &CapabilityGrantRecord {
             id: cap_id.clone(),
+            revision: None,
             actor_id: "actor_demo".to_string(),
             tenant_id: "tenant_demo".to_string(),
             repo_ids: vec!["*".to_string()],

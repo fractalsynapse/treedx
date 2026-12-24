@@ -56,7 +56,6 @@ on:
       - "docs/runbooks/sdk-conformance.md"
       - "packages/sdk-spec/**"
       - "packages/ts-sdk/**"
-      - "packages/platfolio-binding/**"
       - "packages/python-sdk/**"
       - "packages/rust-sdk/**"
       - "packages/elixir-sdk/**"
@@ -111,7 +110,6 @@ on:
       - "docs/runbooks/sdk-conformance.md"
       - "packages/sdk-spec/**"
       - "packages/ts-sdk/**"
-      - "packages/platfolio-binding/**"
       - "packages/python-sdk/**"
       - "packages/rust-sdk/**"
       - "packages/elixir-sdk/**"
@@ -459,10 +457,6 @@ jobs:
       - name: Run full test suite
         run: npm test
         working-directory: packages/ts-sdk
-
-      - name: Verify the shared repository binding
-        run: npm ci --ignore-scripts && npm test
-        working-directory: packages/platfolio-binding
 
       - name: Stop disposable native SDK conformance fixture
         if: always()

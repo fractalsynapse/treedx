@@ -62,6 +62,7 @@ defmodule TreeDx.Native do
   def put_dev_token(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
   def get_dev_token_by_hash(_data_dir, _token_hash), do: :erlang.nif_error(:nif_not_loaded)
   def put_capability_grant(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
+  def get_capability_grant(_data_dir, _id), do: :erlang.nif_error(:nif_not_loaded)
   def list_capability_grants(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
   def put_connected_token(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
   def get_connected_token(_data_dir, _jti), do: :erlang.nif_error(:nif_not_loaded)
