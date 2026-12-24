@@ -27,3 +27,9 @@ CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$TREEDX_TARGET_DIR}" cargo build -p treedx
   RUSTLER_TARGET_DIR="${RUSTLER_TARGET_DIR:-$TREEDX_TARGET_DIR}" \
   node ../../scripts/verification/reporting/command.ts exunit -- mix test
 )
+
+(
+  cd tools/treedx_profiler
+  mix deps.get
+  node ../../scripts/verification/reporting/command.ts exunit -- mix test
+)
