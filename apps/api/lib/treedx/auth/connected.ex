@@ -1,7 +1,10 @@
 defmodule TreeDx.Auth.Connected do
   @moduledoc false
 
-  alias TreeDx.Auth.{Principal, Verifier}
+  alias TreeDx.Auth.{Principal, RepositoryCredentials, Verifier}
+  @repository_prefix RepositoryCredentials.prefix()
+
+  def authenticate(@repository_prefix <> token), do: RepositoryCredentials.authenticate(token)
 
   def authenticate(token) do
     case Verifier.verify(token) do

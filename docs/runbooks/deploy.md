@@ -1,8 +1,44 @@
 # TreeDX Deploy Runbook
 
-The [Platfolio shared repository binding](../../packages/platfolio-binding/README.md)
-uses the standard TreeDX app image and its existing repository and policy APIs.
-It supplies an approved consumer with a credential scoped to its own repository.
+## Share TreeDX in a Platfolio workspace
+
+Install [compose.platfolio.yaml](../../compose.platfolio.yaml) through the
+normal Platforms flow. Use the workspace's shared OpenID Connect issuer
+for API authentication. Set `TREEDX_JWT_ISSUER` to that issuer,
+`TREEDX_JWKS_URL` to the issuer's discovered `jwks_uri`, and
+`TREEDX_JWT_AUDIENCE` to the TreeDX API audience configured in the realm.
+The API validates access tokens. Configure an authorized operator with that
+audience and a `treedx_tenant_id` claim. Use its subject and tenant in the
+bootstrap settings and use `repos:read,repos:write,policy:read,policy:write`
+for the bootstrap capabilities. Set a random `TREEDX_SECRET_KEY_BASE` through
+the spoke's secret settings.
+
+Offer the running TreeDX app to its workspace as capability `treedx` with
+contract version `1.0.0`. Approve the consumer environment's request through
+Platfolio's shared-service workflow, then use the TreeDX API as the operator.
+
+1. Create a managed repository with `POST /api/v1/repos`, or choose the
+   existing repository when the consumer already has content.
+2. Use `POST /api/v1/policy/grants` to save a grant with a unique `id` for a
+   dedicated consumer actor in the operator's TreeDX tenant. Give it only
+   that repository and the content capabilities it needs. A TreeSeed writer uses `repos:read`,
+   `git:read`, `git:commit`, `workspace:create`, `workspace:write`,
+   `files:read`, `files:write`, and `files:search`. Use `refs` and `paths`
+   to scope the grant further. Their defaults allow all refs and paths in
+   the selected repository.
+3. Use the same policy endpoint with
+   `{"repositoryCredential":{"grantId":"<saved grant ID>","ttlSeconds":2592000}}`.
+   Save `repositoryCredential.accessToken` in the consumer's Vault-backed
+   secret. Map the TreeDX URL and repository ID as ordinary variables.
+
+The operator uses a shared OIDC access token for administration. TreeDX
+issues a separate, time-limited bearer credential for the approved workload.
+Changing the grant's scope or revoking it invalidates the credential. For
+rotation, create a separate grant with a fresh ID, place its credential, verify
+the consumer, and revoke the previous grant using `POST /api/v1/policy/refresh`.
+[TreeDX API](../api/openapi.yaml)
+
+## Images and service configuration
 
 TreeDX publishes two Docker Hub images:
 

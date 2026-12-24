@@ -179,6 +179,14 @@ fn put_capability_grant<'a>(env: Env<'a>, data_dir: String, input_json: String) 
 }
 
 #[rustler::nif(schedule = "DirtyIo")]
+fn get_capability_grant<'a>(env: Env<'a>, data_dir: String, id: String) -> Term<'a> {
+    match treedx_store::get_capability_grant(Path::new(&data_dir), &id) {
+        Ok(record) => ok_json(env, record),
+        Err(error) => err_json(env, error.code(), error),
+    }
+}
+
+#[rustler::nif(schedule = "DirtyIo")]
 fn list_capability_grants<'a>(env: Env<'a>, data_dir: String, input_json: String) -> Term<'a> {
     match parse_json::<serde_json::Value>(input_json) {
         Ok(input) => match treedx_store::list_capability_grants(

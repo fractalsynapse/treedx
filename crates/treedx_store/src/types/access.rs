@@ -20,6 +20,8 @@ pub struct ActorRecord {
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityGrantRecord {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<uuid::Uuid>,
     pub actor_id: String,
     pub tenant_id: String,
     pub repo_ids: Vec<String>,

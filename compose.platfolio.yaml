@@ -1,0 +1,34 @@
+services:
+  treedx-api:
+    build:
+      context: .
+      target: prod
+    expose:
+      - "4000"
+    volumes:
+      - treedx-data:/var/lib/treedx
+    environment:
+      PORT: "4000"
+      TREEDX_DATA_DIR: /var/lib/treedx
+      TREEDX_ENV: prod
+      TREEDX_AUTH_MODE: connected
+      TREEDX_AUTH_VERIFIER: jwks_oidc
+      TREEDX_JWT_ALLOWED_ALGS: RS256
+      TREEDX_EXEC_BACKEND: disabled
+      TREEDX_JWT_ISSUER: null
+      TREEDX_JWT_AUDIENCE: null
+      TREEDX_JWKS_URL: null
+      TREEDX_SECRET_KEY_BASE: null
+      TREEDX_BOOTSTRAP_TRUST_ACTOR_ID: null
+      TREEDX_BOOTSTRAP_TRUST_TENANT_ID: null
+      TREEDX_BOOTSTRAP_TRUST_CAPABILITIES: null
+    deploy:
+      resources:
+        limits:
+          cpus: 4
+          memory: 4096m
+    x-platfolio:
+      public: true
+      healthPath: /api/v1/ready
+volumes:
+  treedx-data: {}

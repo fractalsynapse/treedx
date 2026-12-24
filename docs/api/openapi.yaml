@@ -180,12 +180,12 @@ paths:
       - bearerAuth: []
     post:
       operationId: putCapabilityGrant
-      summary: Create or replace a capability grant.
+      summary: Create a grant or issue a credential for an active repository content grant.
       x-treedx-required-capabilities:
       - policy:write
       responses:
         '200':
-          description: Create or replace a capability grant. response.
+          description: A saved grant or a newly issued repository credential.
           content:
             application/json:
               schema:
@@ -195,6 +195,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '422':
+          $ref: '#/components/responses/Error'
+        '500':
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
@@ -3845,7 +3847,25 @@ components:
           - type: 'null'
       additionalProperties: false
     TreeDxCapabilityGrantRequest:
-      $ref: '#/components/schemas/TreeDxCapabilityGrant'
+      oneOf:
+      - $ref: '#/components/schemas/TreeDxCapabilityGrant'
+      - type: object
+        required: [repositoryCredential]
+        additionalProperties: false
+        properties:
+          repositoryCredential:
+            type: object
+            required: [grantId, ttlSeconds]
+            additionalProperties: false
+            properties:
+              grantId:
+                type: string
+                minLength: 1
+                maxLength: 160
+              ttlSeconds:
+                type: integer
+                minimum: 1
+                maximum: 7776000
     TreeDxAuditEvent:
       type: object
       required:
@@ -5439,6 +5459,21 @@ components:
           const: true
         grant:
           $ref: '#/components/schemas/TreeDxCapabilityGrant'
+        repositoryCredential:
+          type: object
+          required: [accessToken, tokenType, expiresAt, repositoryId, grantId]
+          properties:
+            accessToken:
+              type: string
+            tokenType:
+              const: Bearer
+            expiresAt:
+              type: string
+              format: date-time
+            repositoryId:
+              type: string
+            grantId:
+              type: string
       additionalProperties: true
     TreeDxListAuditEventsResponse:
       type: object

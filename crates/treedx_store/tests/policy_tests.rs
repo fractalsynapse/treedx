@@ -35,6 +35,7 @@ fn capability_grants_filter_and_expire() {
         dir.path(),
         CapabilityGrantRecord {
             id: String::new(),
+            revision: None,
             actor_id: "actor_a".into(),
             tenant_id: "tenant_a".into(),
             repo_ids: vec!["repo_a".into()],
@@ -52,6 +53,7 @@ fn capability_grants_filter_and_expire() {
         dir.path(),
         CapabilityGrantRecord {
             id: "expired".into(),
+            revision: None,
             actor_id: "actor_a".into(),
             tenant_id: "tenant_a".into(),
             repo_ids: vec!["repo_b".into()],
@@ -94,6 +96,7 @@ fn revoked_capability_grants_do_not_authorize_scope() {
         dir.path(),
         CapabilityGrantRecord {
             id: "revoked".into(),
+            revision: None,
             actor_id: "actor_a".into(),
             tenant_id: "tenant_a".into(),
             repo_ids: vec!["repo_a".into()],
