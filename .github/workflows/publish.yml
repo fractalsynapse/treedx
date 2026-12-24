@@ -12,6 +12,7 @@ on:
     tags:
       - "*.*.*"
       - "!0.0.0-platfolio.*"
+    paths-ignore: ['.github/workflows/publish.yml']
 
 env:
   CARGO_TARGET_DIR: /tmp/treedx-target

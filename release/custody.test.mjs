@@ -20,3 +20,15 @@ test('legacy release gate cannot publish a tag', () => {
   const plan = workflow.slice(workflow.indexOf('  publish-plan:'), workflow.indexOf('  build-publish-image:'));
   assert.doesNotMatch(plan, /startsWith\(github\.ref, 'refs\/tags\/'\)/u);
 });
+
+test('candidate sealing can always find an exact protected-branch gate', () => {
+  const candidate = readFileSync('.github/workflows/publish.yml', 'utf8');
+  const gate = readFileSync('.github/workflows/release-gate.yml', 'utf8');
+  const pushTrigger = gate.slice(gate.indexOf('  push:'), gate.indexOf('\nenv:'));
+
+  assert.match(candidate, /push:\n    branches: \[staging, main\]/u);
+  assert.match(pushTrigger, /branches: \[staging, main\]/u);
+  assert.doesNotMatch(pushTrigger, /\bpaths(?:-ignore)?:/u);
+  assert.match(candidate, /--branch "\$GITHUB_REF_NAME" --commit "\$GITHUB_SHA" --event push/u);
+  assert.match(candidate, /tags:\n      - "\*\.\*\.\*"\n      - "!0\.0\.0-platfolio\.\*"/u);
+});
