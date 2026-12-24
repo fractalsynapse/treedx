@@ -25,8 +25,8 @@ defmodule TreeDx.MixProject do
 
   defp deps do
     [
-      {:phoenix, "~> 1.8.9"},
-      {:plug, "~> 1.20.3"},
+      {:phoenix, "~> 1.8.18"},
+      {:plug, "~> 1.21.0"},
       {:jason, "~> 1.4"},
       {:bandit, "~> 1.14.1"},
       {:rustler, "~> 0.38.0"},

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Update Rust and Elixir dependency locks to resolve the security findings in the service, profiler, and SDKs.
+
 ## [0.3.0-rc.6] - 2026-08-23
 
 - Correct the managed component health check to invoke the executable shipped in the production release image.
