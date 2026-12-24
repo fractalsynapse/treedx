@@ -1,5 +1,9 @@
 # TreeDX Deploy Runbook
 
+The [Platfolio shared repository binding](../../packages/platfolio-binding/README.md)
+uses the standard TreeDX app image and its existing repository and policy APIs.
+It supplies an approved consumer with a credential scoped to its own repository.
+
 TreeDX publishes two Docker Hub images:
 
 - `treeseed/treedx`: the stripped production API service image.

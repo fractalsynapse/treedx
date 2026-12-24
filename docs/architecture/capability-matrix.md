@@ -59,7 +59,7 @@ required by the route itself.
 | GET | `/api/v1/repos/:repo_id/artifacts` | `ArtifactController.index` | `files:read` | yes | no | no | no | no | none | production hardening artifact lifecycle; logical metadata only |
 | GET | `/api/v1/repos/:repo_id/artifacts/:artifact_id` | `ArtifactController.show` | `files:read` | yes | no | no | no | no | none | production hardening artifact lifecycle; logical metadata only |
 | DELETE | `/api/v1/repos/:repo_id/artifacts/:artifact_id` | `ArtifactController.delete` | `policy:write` | yes | no | no | no | no | `artifact.deleted` | production hardening artifact lifecycle; logical metadata only |
-| POST | `/api/v1/repos/:repo_id/workspaces` | `RepoController.create_workspace` | `workspace:create` plus repo mode capability | yes | yes | yes | no | no | `workspace.created` | persist policy hash |
+| POST | `/api/v1/repos/:repo_id/workspaces` | `RepoController.create_workspace` | `workspace:create` plus `repos:read` for read-only mode or `workspace:write` or `repos:write` for writable mode | yes | yes | yes | no | no | `workspace.created` | persist policy hash |
 | GET | `/api/v1/repos/:repo_id/mirrors` | `RegistryController.mirrors` | `mirror:read` | yes | optional | no | no | no | none | credential hygiene |
 | POST | `/api/v1/repos/:repo_id/mirrors` | `RegistryController.put_mirror` | `mirror:write` | yes | optional | no | no | no | mirror write audit | credential hygiene |
 | POST | `/api/v1/repos/:repo_id/mirrors/:mirror_id/sync` | `RegistryController.sync_mirror` | `mirror:write`, `git:fetch` | yes | optional | no | no | no | mirror sync audit | credential hygiene |

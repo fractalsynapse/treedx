@@ -13,6 +13,7 @@ defmodule TreeDx.Capabilities do
     "graph:refresh",
     "graph:query",
     "workspace:create",
+    "workspace:write",
     "workspace:exec:read_only",
     "workspace:exec:verification",
     "workspace:exec:write_limited",

@@ -9,13 +9,14 @@ defmodule TreeDx.Workspaces do
     ttl = params["ttlSeconds"] || 1800
     local_node_id = System.get_env("TREEDX_NODE_ID") || "node_local"
 
-    required_repo_capability = if mode == "writable", do: "repos:write", else: "repos:read"
+    repo_capabilities =
+      if mode == "writable", do: ["workspace:write", "repos:write"], else: ["repos:read"]
 
     with {:ok, workspace_id} <- normalize_workspace_id(params["workspaceId"]),
          {:ok, create_scope} <-
            TreeDx.Capabilities.require_capability(principal, "workspace:create", repo_id),
          {:ok, repo_scope} <-
-           TreeDx.Capabilities.require_capability(principal, required_repo_capability, repo_id),
+           TreeDx.Capabilities.require_any(principal, repo_capabilities, repo_id),
          :ok <- TreeDx.Capabilities.require_ref(repo_scope, base_ref),
          :ok <- require_branch_scope(repo_scope, branch_name),
          :ok <- TreeDx.Capabilities.require_paths(repo_scope, allowed_paths),
