@@ -3,8 +3,8 @@
 Deploy the standard TreeDX image as a Platform with its own data volume and
 connected authentication. Offer the running app to the same workspace with
 capability `treedx` and contract version `1.0.0`. Each consumer environment
-requests and selects its own approved binding to that offer. This package
-does not create the TreeDX app, a second service, or a volume.
+requests and selects its own approved binding to that offer. The TreeDX
+Platform owns the running service and its data volume.
 
 Build the binding package from a reviewed TreeDX checkout with `npm ci`,
 `npm test`, and `npm pack --ignore-scripts` in this directory. Use the
@@ -20,7 +20,7 @@ output name for reviewed recipes that already use it.
 Configure a delegated signing key trusted by the TreeDX app's connected
 verifier. In the spoke's Vault, put the authority object at the generic
 same-spoke dependency authority slot for the approved service publication.
-That slot uses this record address:
+Use this record address.
 
 ```text
 customer-launch/data/integrations/deployment-dependencies/local/<key>
