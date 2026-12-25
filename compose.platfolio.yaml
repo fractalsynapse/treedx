@@ -1,8 +1,6 @@
 services:
   treedx-api:
-    build:
-      context: .
-      target: prod
+    image: docker.io/treeseed/treedx:candidate-6f4f644d5d08582766fc106d3dfd3ffb29fa9a17@sha256:76f0680f203ebff8664723d892b45d307a628521d673e283f610cb69ec0b00f5
     expose:
       - "4000"
     volumes:
