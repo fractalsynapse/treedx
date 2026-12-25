@@ -17,6 +17,11 @@ Offer the running TreeDX app to its workspace as capability `treedx` with
 contract version `1.0.0`. Approve the consumer environment's request through
 Platfolio's shared-service workflow, then use the TreeDX API as the operator.
 
+For a staging marketplace rehearsal, pin the reviewed source with a
+`0.0.0-platfolio.<revision>` tag. Import that exact tag and
+`compose.platfolio.yaml` in the spoke. This tag range is reserved for
+Platfolio rehearsals and skips TreeDX package promotion.
+
 1. Create a managed repository with `POST /api/v1/repos`, or choose the
    existing repository when the consumer already has content.
 2. Use `POST /api/v1/policy/grants` to save a grant with a unique `id` for a

@@ -4259,6 +4259,17 @@
     },
     {
       "expectedStatus": [200],
+      "method": "DELETE",
+      "operationId": "retireRepository",
+      "path": "/api/v1/repos/{repo_id}",
+      "randomizable": false,
+      "scenarios": {"full_api": {"weight": 1}},
+      "setup": {"fixtureFamilies": ["small-docs"], "requires": ["disposable_repository"]},
+      "tags": ["destructive", "repository", "write"],
+      "validation": {"rule": "ok_envelope", "semanticLevel": "shape_only"}
+    },
+    {
+      "expectedStatus": [200],
       "method": "POST",
       "operationId": "retireRepositoryRef",
       "path": "/api/v1/repos/{repo_id}/refs/retire",

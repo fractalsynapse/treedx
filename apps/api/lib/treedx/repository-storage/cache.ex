@@ -158,7 +158,7 @@ defmodule TreeDx.Cache do
 
   def stats(table) do
     if table_exists?(table) do
-      entries = :ets.tab2list(table)
+      entries = entry_metadata(table)
 
       %{
         entries: length(entries),
@@ -249,7 +249,7 @@ defmodule TreeDx.Cache do
       evicted = size - max_entries
 
       table
-      |> :ets.tab2list()
+      |> entry_metadata()
       |> Enum.sort_by(&entry_sort_key/1)
       |> Enum.take(evicted)
       |> Enum.each(fn entry -> :ets.delete(table, elem(entry, 0)) end)
@@ -272,7 +272,7 @@ defmodule TreeDx.Cache do
   end
 
   defp evict_by_bytes(table, max_bytes) do
-    entries = :ets.tab2list(table)
+    entries = entry_metadata(table)
     total = Enum.sum(Enum.map(entries, &entry_bytes/1))
 
     if total > max_bytes do
@@ -320,15 +320,23 @@ defmodule TreeDx.Cache do
     end
   end
 
-  defp entry_bytes({_key, _inserted_at, _last_accessed_at, approx_bytes, _value}),
-    do: approx_bytes
+  # Account for and order current entries without copying their payloads out of ETS.
+  defp entry_metadata(table) do
+    table
+    |> :ets.select([
+      {{:"$1", :"$2", :"$3", :"$4", :_}, [], [{{:"$1", :"$2", :"$3", :"$4"}}]},
+      {{:"$1", :"$2", :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}
+    ])
+    |> Enum.map(fn
+      {key, inserted_at, value} -> {key, inserted_at, inserted_at, approx_bytes(value)}
+      metadata -> metadata
+    end)
+  end
 
-  defp entry_bytes({_key, _inserted_at, value}), do: approx_bytes(value)
+  defp entry_bytes({_key, _inserted_at, _last_accessed_at, approx_bytes}), do: approx_bytes
 
-  defp entry_sort_key({_key, inserted_at, last_accessed_at, _approx_bytes, _value}),
+  defp entry_sort_key({_key, inserted_at, last_accessed_at, _approx_bytes}),
     do: {last_accessed_at, inserted_at}
-
-  defp entry_sort_key({_key, inserted_at, _value}), do: {inserted_at, inserted_at}
 
   defp cache_name(table), do: table |> Module.split() |> List.last() |> Macro.underscore()
 

@@ -30,6 +30,26 @@ defmodule TreeDx.CacheTest do
     assert Cache.stats(@table) == %{entries: 0, approx_bytes: 0}
   end
 
+  test "accounts for legacy rows and preserves newest values when enforcing both limits" do
+    legacy = String.duplicate("a", 100)
+    current = %{"path" => "docs/current.md", "body" => String.duplicate("b", 100)}
+    true = :ets.insert(@table, {:legacy, 1, legacy})
+    Cache.put(@table, :older, "another value", 2, nil, nil)
+    Cache.put(@table, :current, current, 3, nil, nil)
+
+    size = :erlang.external_size(current)
+
+    assert Cache.stats(@table) == %{
+             entries: 3,
+             approx_bytes:
+               size + :erlang.external_size(legacy) + :erlang.external_size("another value")
+           }
+
+    Cache.evict(@table, %{max_entries: 2, max_bytes: size})
+    assert Cache.stats(@table) == %{entries: 1, approx_bytes: size}
+    assert :ets.lookup_element(@table, :current, 5) == current
+  end
+
   test "uses byte-budget eviction unless an entry limit is explicitly configured" do
     name = "TREEDX_TEST_CACHE_MAX_ENTRIES"
     System.delete_env(name)

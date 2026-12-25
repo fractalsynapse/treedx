@@ -108,8 +108,11 @@ Release-path package jobs:
 - `TreeDX Release Gate / Publish Rust SDK`
 - `TreeDX Release Gate / Publish Elixir SDK`
 
-The workflow is path-filtered for pull requests and branch pushes, while tag
-pushes run release gates without custom tag-diff filtering.
+The release gate runs for pull requests to and pushes on `staging` and
+`main`. Candidate sealing requires a successful gate for the exact push
+commit on the same branch. That includes changes limited to workflows or
+documentation. Tag promotion uses the sealed candidate. The
+`0.0.0-platfolio.*` source tags are reserved for the Platfolio rehearsal.
 
 Produced artifacts:
 

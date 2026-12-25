@@ -9,7 +9,9 @@ on:
         type: string
   push:
     branches: [staging, main]
-    tags: ["*.*.*"]
+    tags:
+      - "*.*.*"
+      - "!0.0.0-platfolio.*"
     paths-ignore: ['.github/workflows/publish.yml']
 
 env:
@@ -115,7 +117,7 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           for attempt in {1..60}; do
-            conclusion="$(gh run list --workflow release-gate.yml --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion // ""')"
+            conclusion="$(gh run list --workflow release-gate.yml --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion // ""')"
             if [[ "$conclusion" == success ]]; then exit 0; fi
             if [[ -n "$conclusion" && "$conclusion" != success ]]; then echo "Exact protected-branch release gate concluded $conclusion" >&2; exit 1; fi
             sleep 30
