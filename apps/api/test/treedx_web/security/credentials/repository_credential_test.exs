@@ -24,6 +24,8 @@ defmodule TreeDxWeb.RepositoryCredentialTest do
       "TREEDX_JWT_ISSUER" => @issuer,
       "TREEDX_JWT_AUDIENCE" => @audience,
       "TREEDX_JWT_ALLOWED_ALGS" => "RS256",
+      "TREEDX_BOOTSTRAP_TRUST_TENANT_ID" => @tenant,
+      "SHARED_SERVICE_PROVISIONER_TOKEN" => encode(:crypto.strong_rand_bytes(32)),
       "SECRET_KEY_BASE" => encode(:crypto.strong_rand_bytes(64))
     }
 
@@ -45,6 +47,7 @@ defmodule TreeDxWeb.RepositoryCredentialTest do
       })
 
     %{
+      provisioner: settings["SHARED_SERVICE_PROVISIONER_TOKEN"],
       operator: oidc_token(key, kid, @audience),
       wrong_audience: oidc_token(key, kid, "another-api")
     }
@@ -151,6 +154,75 @@ defmodule TreeDxWeb.RepositoryCredentialTest do
       id = grant(operator, Map.merge(definition, overrides))["id"]
       assert json_response(issue(operator, id), 403)["ok"] == false
     end
+  end
+
+  test "an approved service binding provisions a private repository and reuses its grant on retries",
+       %{operator: operator, provisioner: provisioner} do
+    path = "/.well-known/shared-service-credentials"
+    binding = :crypto.strong_rand_bytes(32) |> Base.encode16(case: :lower)
+
+    request = %{
+      version: 1,
+      bindingId: binding,
+      capability: "treedx@1",
+      contractVersion: "1.0.0",
+      outputs: %{repository: "value", token: "secret"}
+    }
+
+    assert json_response(authed(operator) |> post(path, request), 401)["ok"] == false
+
+    assert json_response(
+             authed(provisioner) |> post(path, Map.put(request, :roles, ["admin"])),
+             422
+           )["ok"] == false
+
+    assert json_response(authed(provisioner) |> get("/api/v1/repos"), 401)["ok"] == false
+
+    provisioned = authed(provisioner) |> post(path, request)
+    assert get_resp_header(provisioned, "cache-control") == ["no-store"]
+    first = json_response(provisioned, 200)
+    assert first["bindingId"] == binding
+
+    retry = authed(provisioner) |> post(path, request) |> json_response(200)
+    %{"repository" => repository, "token" => credential} = first["outputs"]
+    assert retry["outputs"]["repository"] == repository
+
+    other = create_repo(operator, "separate-storage")
+    visible = authed(credential) |> get("/api/v1/repos") |> json_response(200)
+    assert Enum.map(visible["repos"], & &1["repoId"]) == [repository]
+    assert json_response(authed(credential) |> get("/api/v1/repos/#{other}"), 403)["ok"] == false
+    assert json_response(issue(credential, "binding-" <> binding), 403)["ok"] == false
+
+    assert json_response(authed(credential) |> get("/api/v1/repos/#{repository}"), 200)["repoId"] ==
+             repository
+
+    workspace =
+      authed(credential)
+      |> post("/api/v1/repos/#{repository}/workspaces", %{
+        baseRef: "refs/heads/main",
+        branchName: "refs/heads/books",
+        mode: "writable",
+        allowedPaths: ["books/**"]
+      })
+      |> json_response(200)
+
+    file = "/api/v1/workspaces/#{workspace["workspaceId"]}/files?path=books/first.md"
+    contents = "# Exact managed edition\n"
+    assert json_response(authed(credential) |> put(file, %{"content" => contents}), 200)["ok"]
+
+    assert json_response(authed(retry["outputs"]["token"]) |> get(file), 200)["content"] ==
+             contents
+
+    assert json_response(
+             authed(operator)
+             |> post("/api/v1/policy/refresh", %{
+               "revocations" => [%{"id" => "binding-" <> binding}]
+             }),
+             200
+           )["refreshed"]
+
+    assert json_response(authed(provisioner) |> post(path, request), 409)["ok"] == false
+    assert json_response(authed(credential) |> get(file), 401)["ok"] == false
   end
 
   defp grant(token, scope) do

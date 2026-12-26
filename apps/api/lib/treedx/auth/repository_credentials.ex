@@ -25,19 +25,8 @@ defmodule TreeDx.Auth.RepositoryCredentials do
          {:ok, %{"tenantId" => ^tenant} = scope} <-
            Capabilities.require_capability(principal, "policy:write", repo_id),
          true <- Capabilities.allowed_repo?(scope, repo_id),
-         true <- active_content_grant?(grant, now),
-         {:ok, secret} <- signing_key() do
-      expires = DateTime.add(now, ttl, :second)
-      token = Phoenix.Token.sign(secret, @salt, {Map.take(grant, @grant_fields), expires})
-
-      {:ok,
-       %{
-         accessToken: @prefix <> token,
-         tokenType: "Bearer",
-         expiresAt: earliest_expiry(expires, grant["expiresAt"]),
-         repositoryId: repo_id,
-         grantId: grant_id
-       }}
+         {:ok, issued} <- sign_content_grant(grant, now, ttl) do
+      {:ok, issued}
     else
       {:error, %{code: "auth_not_configured"}} = error ->
         error
@@ -55,6 +44,28 @@ defmodule TreeDx.Auth.RepositoryCredentials do
          code: "validation_error",
          message: "Use a grant ID and a credential lifetime of 1 to #{@max_age} seconds."
        }}
+
+  # Only the authenticated provisioning service calls this after verifying the saved binding grant.
+  def issue_binding(%{"id" => "binding-" <> _} = grant) do
+    sign_content_grant(grant, DateTime.utc_now(), @max_age)
+  end
+
+  defp sign_content_grant(%{"repoIds" => [repo_id], "id" => grant_id} = grant, now, ttl) do
+    with true <- active_content_grant?(grant, now),
+         {:ok, secret} <- signing_key() do
+      expires = DateTime.add(now, ttl, :second)
+      token = Phoenix.Token.sign(secret, @salt, {Map.take(grant, @grant_fields), expires})
+
+      {:ok,
+       %{
+         accessToken: @prefix <> token,
+         tokenType: "Bearer",
+         expiresAt: earliest_expiry(expires, grant["expiresAt"]),
+         repositoryId: repo_id,
+         grantId: grant_id
+       }}
+    end
+  end
 
   def authenticate(token) do
     now = DateTime.utc_now()

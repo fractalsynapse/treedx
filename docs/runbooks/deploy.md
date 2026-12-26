@@ -15,7 +15,15 @@ the spoke's secret settings.
 
 Offer the running TreeDX app to its workspace as capability `treedx` with
 contract version `1.0.0`. Approve the consumer environment's request through
-Platfolio's shared-service workflow, then use the TreeDX API as the operator.
+Platfolio's shared-service workflow. When the consumer declares provider-issued
+`repository` and `token` outputs, the spoke uses its Vault-backed
+`SHARED_SERVICE_PROVISIONER_TOKEN` to call the TreeDX provisioning endpoint.
+TreeDX allocates one managed repository per binding and issues a repository-only
+content grant in the configured bootstrap tenant. A retry preserves the
+repository and grant. Regular user and operator sign-in still uses shared OIDC.
+
+For clients with pre-existing content or running outside the shared-service
+flow, an authorized TreeDX operator can provision a repository directly.
 
 For a staging marketplace rehearsal, pin the reviewed source with a
 `0.0.0-platfolio.<revision>` tag. Import that exact tag and
