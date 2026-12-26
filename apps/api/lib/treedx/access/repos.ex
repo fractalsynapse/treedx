@@ -95,6 +95,10 @@ defmodule TreeDx.Repos do
     end
   end
 
+  def list(%{"repositoryCredential" => repository} = principal) do
+    with {:ok, repo} <- get(repository, principal), do: {:ok, [repo]}
+  end
+
   def list(principal) do
     with {:ok, _scope} <- TreeDx.Capabilities.require_capability(principal, "repos:read", nil) do
       with {:ok, repos} <- TreeDx.Store.list_repositories() do

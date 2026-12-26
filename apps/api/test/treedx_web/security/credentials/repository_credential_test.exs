@@ -188,6 +188,8 @@ defmodule TreeDxWeb.RepositoryCredentialTest do
     assert retry["outputs"]["repository"] == repository
 
     other = create_repo(operator, "separate-storage")
+    visible = authed(credential) |> get("/api/v1/repos") |> json_response(200)
+    assert Enum.map(visible["repos"], & &1["repoId"]) == [repository]
     assert json_response(authed(credential) |> get("/api/v1/repos/#{other}"), 403)["ok"] == false
     assert json_response(issue(credential, "binding-" <> binding), 403)["ok"] == false
 
