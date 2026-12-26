@@ -1,6 +1,19 @@
 {
   "operations": [
     {
+      "expectedStatus": [200],
+      "method": "POST",
+      "operationId": "issueSharedServiceCredentials",
+      "path": "/.well-known/shared-service-credentials",
+      "randomizable": false,
+      "idempotency": "idempotent",
+      "scenarios": {"full_api": {"weight": 1}},
+      "setup": {"fixtureFamilies": ["small-docs"], "requires": ["service_provisioner"]},
+      "tags": ["admin", "repository", "write"],
+      "validation": {"rule": "storage_response_sanitized", "semanticLevel": "exact_state_transition",
+        "reason": "verified by the dedicated shared-service credential rehearsal"}
+    },
+    {
       "expectedStatus": [
         200
       ],
