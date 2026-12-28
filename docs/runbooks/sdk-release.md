@@ -174,8 +174,9 @@ Create a GitHub environment named `production`. Add these environment secrets:
 - `CARGO_REGISTRY_TOKEN`: crates.io API token with publish permission for the
   `treedx` crate.
 - `HEX_API_KEY`: Hex.pm API key with publish permission for `treedx`.
-- `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`: Docker Hub credentials for
-  publishing `treeseed/treedx` and `treeseed/treedx-profiler`.
+
+Image jobs publish to GHCR using the repository `GITHUB_TOKEN`. See the
+[OCI image publishing runbook](release-gate.md#oci-image-publishing).
 
 Before the first tagged release, reserve or create the package identities where
 the registry allows it:

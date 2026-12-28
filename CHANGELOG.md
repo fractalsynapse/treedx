@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish native amd64 and arm64 TreeDX service and profiler images to GitHub Container Registry and pin managed bundles to the sealed image digest.
+
 - Update Rust and Elixir dependency locks to resolve the security findings in the service, profiler, and SDKs.
 - Deploy TreeDX from Compose and issue revocable repository credentials through the API using a shared OIDC operator identity.
 

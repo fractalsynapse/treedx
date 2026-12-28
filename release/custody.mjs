@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, relative, resolve } from 'node:path';
 import { releaseEvidenceSchema } from '@treeseed/sdk/development';
+import { treeDxImages, verifyImageIdentities } from './oci-images.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const sha256 = (path) => `sha256:${createHash('sha256').update(readFileSync(path)).digest('hex')}`;
@@ -17,8 +18,8 @@ if (process.argv[2] === 'seal') {
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const version = JSON.parse(readFileSync(resolve(root, 'packages/ts-sdk/package.json'), 'utf8')).version;
   const imageDigests = [
-    ['treedx-image', 'treeseed/treedx', process.env.TREESEED_TREEDX_DIGEST],
-    ['treedx-profiler-image', 'treeseed/treedx-profiler', process.env.TREESEED_TREEDX_PROFILER_DIGEST],
+    ['treedx-image', treeDxImages['treedx-image'], process.env.TREESEED_TREEDX_DIGEST],
+    ['treedx-profiler-image', treeDxImages['treedx-profiler-image'], process.env.TREESEED_TREEDX_PROFILER_DIGEST],
   ];
   for (const [, , digest] of imageDigests) if (!/^sha256:[a-f0-9]{64}$/u.test(digest ?? '')) throw new Error('Both exact TreeDX OCI manifest digests are required.');
   const artifacts = imageDigests.map(([id, image, digest]) => ({ id, kind: 'oci-image', identity: `${image}@${digest}`, digest, mediaType: 'application/vnd.oci.image.index.v1+json' }));
@@ -43,6 +44,7 @@ if (process.argv[2] === 'seal') {
   writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
 } else if (process.argv[2] === 'verify') {
   const evidence = releaseEvidenceSchema.parse(JSON.parse(readFileSync(evidencePath, 'utf8')));
+  verifyImageIdentities(evidence.artifacts);
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   if (evidence.candidate.sourceCommit !== commit) throw new Error('Candidate source commit differs from tagged commit.');
   if (process.env.GITHUB_REF?.startsWith('refs/tags/') && evidence.packages.some(({ version }) => version !== process.env.GITHUB_REF_NAME)) throw new Error('Tag does not match every sealed package version.');

@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { componentReleaseSchema, deploymentDigest } from '@treeseed/sdk/deployment';
+import { treeDxImages } from './oci-images.ts';
 
 const release = process.env.TREESEED_RELEASE;
 const sourceCommit = process.env.TREESEED_SOURCE_COMMIT;
 const imageDigest = process.env.TREESEED_TREEDX_DIGEST;
+const imageRepository = treeDxImages['treedx-image'];
 if (!release || !sourceCommit || !imageDigest) throw new Error('Release, exact source commit, and multi-architecture image digest are required.');
 if (!/^[a-f0-9]{40}$/u.test(sourceCommit) || !/^sha256:[a-f0-9]{64}$/u.test(imageDigest)) throw new Error('Source or image digest is malformed.');
 
@@ -13,7 +15,7 @@ const track = release.includes('-rc.') ? 'development' : 'stable';
 const revision = Number(process.env.TREESEED_COMPONENT_REVISION ?? '1');
 if (!Number.isInteger(revision) || revision < 1) throw new Error('Component revision must be a positive integer.');
 const debianRelease = `${release.replace(/-rc\.(\d+)$/u, '~rc$1')}-${revision}`;
-const compose = readFileSync(resolve('release/compose.template.yml'), 'utf8').replace('@TREEDX_IMAGE@', `treeseed/treedx@${imageDigest}`);
+const compose = readFileSync(resolve('release/compose.template.yml'), 'utf8').replace('@TREEDX_IMAGE@', `${imageRepository}@${imageDigest}`);
 if (/\bbuild\s*:/u.test(compose) || /@TREEDX_IMAGE@/u.test(compose)) throw new Error('Production Compose bundle is not fully materialized.');
 const composeDigest = `sha256:${createHash('sha256').update(compose).digest('hex')}`;
 const runtime = {
@@ -50,7 +52,9 @@ const runtime = {
   requiredCapabilities: ['docker-compose'],
   dependencies: [{ id: 'control-plane', capability: 'control-plane-api', locality: 'either', optional: false }],
 };
-const evidenceUrl = `https://hub.docker.com/r/treeseed/treedx/tags?name=${encodeURIComponent(release)}`;
+const evidenceUrl = process.env.GITHUB_RUN_ID
+  ? `https://github.com/fractalsynapse/treedx/actions/runs/${process.env.GITHUB_RUN_ID}`
+  : 'https://github.com/fractalsynapse/treedx/pkgs/container/treedx';
 const bundle = componentReleaseSchema.parse({
   schemaVersion: 'treeseed.component-release/v1',
   componentId: 'treedx',
@@ -61,7 +65,7 @@ const bundle = componentReleaseSchema.parse({
   source: { repository: 'treeseed-ai/treedx', commit: sourceCommit },
   stableBase: track === 'development' ? { releaseRange: '>=0.1.0 <0.2.0', compatibilityId: 'treeseed-linux-amd64-v1', catalogDigest: null } : null,
   packages: [{ name: 'treeseed-component-treedx', version: debianRelease, architecture: 'all', origin: 'TreeSeed Deployment', order: 40 }],
-  images: [{ role: 'treedx', repository: 'treeseed/treedx', digest: imageDigest, platforms: ['linux/amd64', 'linux/arm64'], consumers: ['treedx'] }],
+  images: [{ role: 'treedx', repository: imageRepository, digest: imageDigest, platforms: ['linux/amd64', 'linux/arm64'], consumers: ['treedx'] }],
   runtime,
   runtimeDigest: deploymentDigest(runtime),
   rollback: { compatible: true, requiresBackup: true },
