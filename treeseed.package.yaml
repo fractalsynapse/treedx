@@ -4,7 +4,7 @@ kind: beam-elixir-rust
 type: image-service
 repository: treeseed-ai/treedx
 versionSource: apps/api/mix.exs
-image: treeseed/treedx
+image: ghcr.io/fractalsynapse/treedx
 workflowTemplateVersion: custom
 workflowDependencies: []
 deploymentSource:
@@ -13,13 +13,13 @@ deploymentSource:
 releaseGate:
   workflow: .github/workflows/release-gate.yml
 dockerImages:
-  releaseWorkflow: release-gate.yml
+  releaseWorkflow: publish.yml
   architectures:
     - amd64
     - arm64
 artifacts:
   - provider: docker
-    name: treeseed/treedx
+    name: ghcr.io/fractalsynapse/treedx
     dockerfile: Dockerfile
     target: prod
     role: service
@@ -27,7 +27,7 @@ artifacts:
       - amd64
       - arm64
   - provider: docker
-    name: treeseed/treedx-profiler
+    name: ghcr.io/fractalsynapse/treedx-profiler
     dockerfile: Dockerfile.profiler
     target: profiler
     role: profiler
@@ -54,13 +54,11 @@ githubEnvironments:
   - staging
   - production
 requiredSecrets:
-  - DOCKERHUB_TOKEN
   - NPM_TOKEN
   - PYPI_API_TOKEN
   - CARGO_REGISTRY_TOKEN
   - HEX_API_KEY
-requiredVariables:
-  - DOCKERHUB_USERNAME
+requiredVariables: []
 verify:
   fast: scripts/verification/test-treedx-fast.sh
   local: scripts/verification/test-all.sh

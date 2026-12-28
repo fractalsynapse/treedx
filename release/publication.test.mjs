@@ -16,7 +16,9 @@ test('materializes an SDK-validated immutable production bundle', () => {
   assert.doesNotMatch(compose, /\bbuild\s*:/u);
   assert.doesNotMatch(compose, /^\s+ports:/mu);
   assert.doesNotMatch(compose, /docker\.sock/u);
-  assert.match(compose, new RegExp(`treeseed/treedx@${digest}`));
+  assert.ok(compose.includes(`ghcr.io/fractalsynapse/treedx@${digest}`));
+  assert.equal(bundle.images[0].repository, 'ghcr.io/fractalsynapse/treedx');
+  assert.equal(bundle.images[0].digest, digest);
   assert.match(compose, /test: \["CMD", "\/app\/bin\/treedx_healthcheck"\]/u);
   assert.match(readFileSync('Dockerfile', 'utf8'), /_build\/prod\/rel\/treedx\/bin\/treedx_healthcheck/u);
   assert.equal(bundle.componentId, 'treedx');

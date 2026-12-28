@@ -4,8 +4,8 @@ The TreeDX profiler is a standalone Elixir escript located at
 `tools/treedx_profiler`.
 
 Release profiles run the escript from the separate Debian-based
-`treeseed/treedx-profiler` image. API nodes run from the stripped distroless
-`treeseed/treedx` service image. The profiler image includes fixtures,
+`ghcr.io/fractalsynapse/treedx-profiler` image. API nodes run from the stripped distroless
+`ghcr.io/fractalsynapse/treedx` service image. The profiler image includes fixtures,
 scenarios, the endpoint matrix, the reliability budget, and OpenAPI metadata so
 normal profile Compose runs do not bind-mount the repository source into the
 profiler container.

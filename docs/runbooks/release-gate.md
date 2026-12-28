@@ -49,9 +49,9 @@ where the primary API service gate or required profile gates fail.
 
 ## Scanner Policy
 
-The security scanner gate is strict for the production `treeseed/treedx`
+The security scanner gate is strict for the production `ghcr.io/fractalsynapse/treedx`
 service image. Missing `cargo-audit`, `syft`, `trivy`, `docker`, or `cargo`
-fails the release gate. The Debian-based `treeseed/treedx-profiler` image is
+fails the release gate. The Debian-based `ghcr.io/fractalsynapse/treedx-profiler` image is
 also built, SBOMed, and scanned, but that scan is advisory because the image is
 an operational profiling utility rather than the production API runtime.
 Accepted vulnerability records, when needed, live in
@@ -95,9 +95,9 @@ budget retains zero tolerance for request, assertion, OpenAPI, semantic,
 permission, consistency, race, and validation failures. Passing it does not
 replace the strict standalone performance profile; release requires both.
 
-Profile Compose starts API nodes from the stripped `treeseed/treedx` production
+Profile Compose starts API nodes from the stripped `ghcr.io/fractalsynapse/treedx` production
 image target and runs profiling from the separate Debian-based
-`treeseed/treedx-profiler` image. The service image does not contain profiler
+`ghcr.io/fractalsynapse/treedx-profiler` image. The service image does not contain profiler
 tooling. Profile behavior is controlled with GitHub repository or environment
 variables:
 
@@ -144,60 +144,29 @@ Relevant GitHub checks are:
 - `TreeDX Release Gate / Elixir SDK Test (amd64)`
 - `TreeDX Release Gate / Elixir SDK Test (arm64)`
 
-For release-path pushes, package jobs also run after profile gates:
+On pushes to `main`, the gate also builds and uploads package archives for the
+four SDKs as CI artifacts. Verify those package formats locally with
+`./scripts/verification/test-sdk-packages.sh`.
 
-- `TreeDX Release Gate / Publish TypeScript SDK`
-- `TreeDX Release Gate / Publish Python SDK`
-- `TreeDX Release Gate / Publish Rust SDK`
-- `TreeDX Release Gate / Publish Elixir SDK`
+## OCI image publishing
 
-Local SDK package verification is:
+[Build or Promote TreeDX Candidate](../../.github/workflows/publish.yml) builds
+and pushes the service and profiler images on native `linux/amd64` and
+`linux/arm64` GitHub runners. Each build carries a repository source label,
+BuildKit SBOM, and max-mode provenance. The workflow assembles and checks the two
+architecture entries and their attestation manifests before sealing the
+candidate.
 
-```bash
-./scripts/verification/test-sdk-packages.sh
-```
-
-The integrated release gate builds and uploads SDK package artifacts on
-release-path pushes. On semantic version tag pushes, it also publishes SDK
-packages to npm, PyPI, crates.io, and Hex through GitHub `production`
-environment secrets. Service Docker manifest publishing waits for SDK package
-jobs on release-path pushes.
-
-## Docker Hub Publishing
-
-The GitHub workflow publishes Docker images only after the release gate passes.
-
-- Pushes to `main` publish `treeseed/treedx:latest` and
-  `treeseed/treedx-profiler:latest`.
-- Git tags publish `treeseed/treedx:<tag>` and
-  `treeseed/treedx-profiler:<tag>`.
-- Release tags must be semantic versions without a `v` prefix, such as
-  `0.1.0` or `1.2.3-alpha.1`.
-- Build metadata tags such as `1.2.3+build.5` are not used for Docker
-  publishing because Docker tags cannot preserve `+` while keeping the image tag
-  identical to the git tag.
-- Existing Docker Hub version tags are not overwritten for either image.
-- Images are built as a multi-architecture manifest for `linux/amd64` and
-  `linux/arm64`.
-- Architecture images are built on native GitHub-hosted runners
-  (`ubuntu-24.04` for `linux/amd64` and `ubuntu-24.04-arm` for `linux/arm64`)
-  and then combined into the published manifest. The workflow does not use QEMU
-  for release builds.
-- Architecture-specific Docker Hub tags are named after the final manifest tag
-  for each image: `latest-amd64` and `latest-arm64` for `main`, or
-  `<semver>-amd64` and `<semver>-arm64` for version tags. The manifest tags
-  remain `latest` or the exact semantic-version git tag.
-- BuildKit cache is enabled per architecture for Docker layers plus Cargo and
-  Mix build caches.
-- Architecture image builds attach BuildKit SBOM and max-mode provenance
-  attestations at push time so Docker Hub supply-chain attestation checks can
-  verify both software bill of materials and build provenance.
-- The published service runtime image is distroless and omits package-manager,
-  shell, Git, curl, and profiler tooling. The published profiler image is a
-  separate Debian-based utility image and is not used as the API service
-  runtime.
-- Publishing uses the GitHub `production` environment secrets
-  `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
-
-There is no `VERSION` file. The git tag is the only source for a versioned
-Docker image tag.
+- `staging` and `main` use the corresponding GitHub environments and publish
+  `candidate-<commit>` indexes to `ghcr.io/fractalsynapse/treedx` and
+  `ghcr.io/fractalsynapse/treedx-profiler`. Sealing requires a passed Release
+  Gate on that exact branch and commit.
+- A verified `main` update points `latest` at the exact sealed manifest for each
+  image. A release tag promotes those same bytes from the reviewed branch to the
+  bare semantic version. The tag workflow publishes the sealed SDK archives
+  and GitHub release assets.
+- Release jobs authenticate to GHCR with the repository's `GITHUB_TOKEN` and
+  job-level `packages: write`. Configure package visibility in GitHub Packages
+  for the intended consumers. Public packages support anonymous pulls. Private
+  packages require an authorized pull credential in the deployment.
+- Published Docker Hub digests remain the references for previous releases.

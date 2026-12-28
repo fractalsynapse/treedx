@@ -12,14 +12,21 @@ on:
     tags:
       - "*.*.*"
       - "!0.0.0-platfolio.*"
-    paths-ignore: ['.github/workflows/publish.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: treedx-oci-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
+  OCI_NAMESPACE: ghcr.io/fractalsynapse
   CARGO_TARGET_DIR: /tmp/treedx-target
 
 jobs:
   candidate-package:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
+    if: github.repository == 'fractalsynapse/treedx' && github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -68,23 +75,24 @@ jobs:
         with: { name: "treedx-source-${{ github.sha }}", path: source-assets/, if-no-files-found: error }
 
   candidate-build:
-    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    if: github.repository == 'fractalsynapse/treedx' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     needs: candidate-package
+    permissions: { contents: read, packages: write }
     environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { image: treeseed/treedx, file: Dockerfile, target: prod, arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
-          - { image: treeseed/treedx, file: Dockerfile, target: prod, arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
-          - { image: treeseed/treedx-profiler, file: Dockerfile.profiler, target: profiler, arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
-          - { image: treeseed/treedx-profiler, file: Dockerfile.profiler, target: profiler, arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
+          - { image: treedx, file: Dockerfile, target: prod, arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
+          - { image: treedx, file: Dockerfile, target: prod, arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
+          - { image: treedx-profiler, file: Dockerfile.profiler, target: profiler, arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
+          - { image: treedx-profiler, file: Dockerfile.profiler, target: profiler, arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
-        with: { username: "${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}" }
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -92,16 +100,19 @@ jobs:
           target: ${{ matrix.target }}
           platforms: ${{ matrix.platform }}
           push: true
-          tags: "${{ matrix.image }}:candidate-${{ github.sha }}-${{ matrix.arch }}"
+          tags: "${{ env.OCI_NAMESPACE }}/${{ matrix.image }}:candidate-${{ github.sha }}-${{ matrix.arch }}"
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
           sbom: true
           provenance: mode=max
 
   candidate-seal:
-    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    if: github.repository == 'fractalsynapse/treedx' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     needs: candidate-build
     environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     runs-on: ubuntu-24.04
-    permissions: { actions: read, contents: read }
+    permissions: { actions: read, contents: read, packages: write }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -110,7 +121,7 @@ jobs:
         working-directory: release
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
-        with: { username: "${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}" }
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { name: "treedx-source-${{ github.sha }}", path: release-assets }
       - name: Require exact protected-branch verification
@@ -124,27 +135,56 @@ jobs:
           done
           echo 'Exact protected-branch release gate did not complete within 30 minutes.' >&2
           exit 1
-      - name: Seal exact images, component assets, and package archives
+      - name: Verify exact multi-architecture manifests and seal candidate
+        shell: bash
         run: |
-          for pair in TREEDX=treeseed/treedx TREEDX_PROFILER=treeseed/treedx-profiler; do
-            key="${pair%%=*}"; image="${pair#*=}"; candidate="candidate-${GITHUB_SHA}"
+          set -euo pipefail
+          for pair in TREEDX=treedx TREEDX_PROFILER=treedx-profiler; do
+            key="${pair%%=*}"; image="$OCI_NAMESPACE/${pair#*=}"; candidate="candidate-${GITHUB_SHA}"
             docker buildx imagetools create -t "${image}:${candidate}" "${image}:${candidate}-amd64" "${image}:${candidate}-arm64"
-            digest="$(docker buildx imagetools inspect "${image}:${candidate}" --format '{{json .Manifest}}' | jq -r '.digest')"
+            digest="$(docker buildx imagetools inspect "${image}:${candidate}" --format '{{json .Manifest}}' | jq -er '.digest')"
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            docker buildx imagetools inspect "${image}@${digest}" --raw | jq -e '
+              . as $index |
+              ([.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort) == ["amd64", "arm64"] and
+              all(.manifests[] | select(.platform.os == "linux");
+                .digest as $platform |
+                any($index.manifests[];
+                  .annotations["vnd.docker.reference.type"] == "attestation-manifest" and
+                  .annotations["vnd.docker.reference.digest"] == $platform))
+            ' >/dev/null
             export "TREESEED_${key}_DIGEST=$digest"
           done
           export TREESEED_RELEASE="$(node -p "require('./packages/ts-sdk/package.json').version")"
-          export TREESEED_SOURCE_COMMIT="$GITHUB_SHA" TREESEED_TREEDX_DIGEST TREESEED_TREEDX_PROFILER_DIGEST
+          export TREESEED_SOURCE_COMMIT="$GITHUB_SHA"
           node release/create-component-release.mjs
           npm --prefix release run custody -- seal release-assets/release-evidence-v1.json release-assets
           npm --prefix release run custody -- verify release-assets/release-evidence-v1.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: "treedx-candidate-${{ github.sha }}", path: release-assets/, if-no-files-found: error, retention-days: 30 }
 
+      - name: Publish verified main images
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          main="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo "A newer main revision owns latest."
+            exit 0
+          fi
+          jq -r '.artifacts[] | select(.kind == "oci-image") | .identity' release-assets/release-evidence-v1.json |
+            while IFS= read -r identity; do
+              image="${identity%@*}"
+              docker buildx imagetools create -t "${image}:latest" "$identity"
+              observed="$(docker buildx imagetools inspect "${image}:latest" --format '{{json .Manifest}}' | jq -er '.digest')"
+              test "$observed" = "${identity#*@}"
+            done
+
   promote:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'fractalsynapse/treedx' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
-    permissions: { actions: read, contents: write, id-token: write }
+    permissions: { actions: read, contents: write, id-token: write, packages: write }
     environment: ${{ contains(github.ref_name, '-') && 'staging' || 'production' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -158,7 +198,7 @@ jobs:
       - run: python -m pip install --upgrade twine
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
-        with: { username: "${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}", password: "${{ secrets.DOCKERHUB_TOKEN }}" }
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
       - name: Download exact accepted candidate
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
@@ -169,6 +209,15 @@ jobs:
           gh run download "$run_id" --name "treedx-candidate-${GITHUB_SHA}" --dir candidate
           npm --prefix release run check-tag
           npm --prefix release run custody -- verify candidate/release-evidence-v1.json
+      - name: Check sealed image digests in GHCR
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -r '.artifacts[] | select(.kind == "oci-image") | .identity' candidate/release-evidence-v1.json |
+            while IFS= read -r identity; do
+              observed="$(docker buildx imagetools inspect "$identity" --format '{{json .Manifest}}' | jq -er '.digest')"
+              test "$observed" = "${identity#*@}"
+            done
       - id: before
         run: echo "latest=$(npm view @treeseed/treedx dist-tags.latest)" >> "$GITHUB_OUTPUT"
       - name: Publish exact SDK archives
@@ -212,10 +261,19 @@ jobs:
           fi
       - name: Promote exact image manifests
         run: |
-          node -e "const e=require('./candidate/release-evidence-v1.json'); for(const a of e.artifacts.filter(x=>x.kind==='oci-image')) console.log(a.identity)" | while read -r identity; do
+          set -euo pipefail
+          jq -r '.artifacts[] | select(.kind == "oci-image") | .identity' candidate/release-evidence-v1.json | while IFS= read -r identity; do
             image="${identity%@*}"; digest="${identity#*@}"
-            docker buildx imagetools create -t "${image}:${GITHUB_REF_NAME}" "$identity"
-            test "$(docker buildx imagetools inspect "${image}:${GITHUB_REF_NAME}" --format '{{json .Manifest}}' | jq -r '.digest')" = "$digest"
+            ref="${image}:${GITHUB_REF_NAME}"
+            if manifest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>&1)"; then
+              test "$(jq -er '.digest' <<<"$manifest")" = "$digest"
+            elif [[ "$manifest" == *"not found"* ]]; then
+              docker buildx imagetools create -t "$ref" "$identity"
+            else
+              printf '%s\n' "$manifest" >&2
+              exit 1
+            fi
+            test "$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -er '.digest')" = "$digest"
           done
       - name: Verify registry read-back and publish unchanged assets
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", EXPECTED_LATEST: "${{ steps.before.outputs.latest }}" }
@@ -249,17 +307,17 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" --generate-notes --verify-tag --prerelease
 
   promotion-does-not-build:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'fractalsynapse/treedx' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: node --test release/custody.test.mjs
 
   resume-promotion:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging'
+    if: github.repository == 'fractalsynapse/treedx' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging'
     runs-on: ubuntu-24.04
     environment: staging
-    permissions: { actions: read, contents: write }
+    permissions: { actions: read, contents: write, packages: read }
     env:
       RELEASE_TAG: ${{ inputs.resume_tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -271,6 +329,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: release
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
       - name: Require exact accepted RC source and sealed artifacts
         shell: bash
         run: |
