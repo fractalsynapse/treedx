@@ -3,7 +3,8 @@
 ## Share TreeDX in a Platfolio workspace
 
 Install [compose.platfolio.yaml](../../compose.platfolio.yaml) through the
-normal Platforms flow. Use the workspace's shared OpenID Connect issuer
+normal Platforms flow. The recipe pins the verified GHCR service manifest by
+digest. Use the workspace's shared OpenID Connect issuer
 for API authentication. Set `TREEDX_JWT_ISSUER` to that issuer,
 `TREEDX_JWKS_URL` to the issuer's discovered `jwks_uri`, and
 `TREEDX_JWT_AUDIENCE` to the TreeDX API audience configured in the realm.
