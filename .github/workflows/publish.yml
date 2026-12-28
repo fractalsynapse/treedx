@@ -141,7 +141,23 @@ jobs:
           set -euo pipefail
           for pair in TREEDX=treedx TREEDX_PROFILER=treedx-profiler; do
             key="${pair%%=*}"; image="$OCI_NAMESPACE/${pair#*=}"; candidate="candidate-${GITHUB_SHA}"
-            docker buildx imagetools create -t "${image}:${candidate}" "${image}:${candidate}-amd64" "${image}:${candidate}-arm64"
+            sources=()
+            for arch in amd64 arm64; do
+              source="${image}:${candidate}-${arch}"
+              source_digest="$(docker buildx imagetools inspect "$source" --format '{{json .Manifest}}' | jq -er '.digest')"
+              [[ "$source_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+              docker buildx imagetools inspect "${image}@${source_digest}" --raw | jq -e --arg arch "$arch" '
+                . as $index |
+                ([.manifests[] | select(.platform.os == "linux") | .platform.architecture] == [$arch]) and
+                all(.manifests[] | select(.platform.os == "linux");
+                  .digest as $platform |
+                  any($index.manifests[];
+                    .annotations["vnd.docker.reference.type"] == "attestation-manifest" and
+                    .annotations["vnd.docker.reference.digest"] == $platform))
+              ' >/dev/null
+              sources+=("${image}@${source_digest}")
+            done
+            docker buildx imagetools create -t "${image}:${candidate}" "${sources[@]}"
             digest="$(docker buildx imagetools inspect "${image}:${candidate}" --format '{{json .Manifest}}' | jq -er '.digest')"
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
             docker buildx imagetools inspect "${image}@${digest}" --raw | jq -e '
