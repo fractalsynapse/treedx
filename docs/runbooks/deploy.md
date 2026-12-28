@@ -3,7 +3,8 @@
 ## Share TreeDX in a Platfolio workspace
 
 Install [compose.platfolio.yaml](../../compose.platfolio.yaml) through the
-normal Platforms flow. Use the workspace's shared OpenID Connect issuer
+normal Platforms flow. The recipe pins the verified GHCR service manifest by
+digest. Use the workspace's shared OpenID Connect issuer
 for API authentication. Set `TREEDX_JWT_ISSUER` to that issuer,
 `TREEDX_JWKS_URL` to the issuer's discovered `jwks_uri`, and
 `TREEDX_JWT_AUDIENCE` to the TreeDX API audience configured in the realm.
@@ -25,10 +26,26 @@ repository and grant. Regular user and operator sign-in still uses shared OIDC.
 For clients with pre-existing content or running outside the shared-service
 flow, an authorized TreeDX operator can provision a repository directly.
 
-For a staging marketplace rehearsal, pin the reviewed source with a
-`0.0.0-platfolio.<revision>` tag. Import that exact tag and
-`compose.platfolio.yaml` in the spoke. This tag range is reserved for
-Platfolio rehearsals and skips TreeDX package promotion.
+## Publish to the Platfolio preview catalog
+
+Use `compose.platfolio.yaml` with an exact, publicly readable GHCR image
+digest. After the Release Gate and candidate sealing pass on that exact
+staging revision, push a new `0.0.0-platfolio.auto.<revision>` tag. The
+[publication workflow](../../.github/workflows/platfolio-release.yml) sends
+the tag to the preview hub with GitHub Actions OIDC. The hub verifies the
+tagged recipe and its image before publishing. This tag range skips TreeDX
+SDK and OCI tag promotion.
+
+The publisher sets up the delegation once in the hub's Platforms review.
+Enable the GitHub integration for the team. Review a setup tag on a revision
+that includes the workflow, using `.github/workflows/platfolio-release.yml`
+and tag prefix `0.0.0-platfolio.auto.`. Set the repository's
+`PLATFOLIO_PREVIEW_TEAM_ID` and `PLATFOLIO_PREVIEW_PLATFORM_ID` Actions
+variables from that review. Repeat the review if the authorized workflow
+changes. Releases under the delegation need no individual approval, running
+spoke, or deployment.
+
+## Provision repository access
 
 1. Create a managed repository with `POST /api/v1/repos`, or choose the
    existing repository when the consumer already has content.

@@ -1,0 +1,54 @@
+name: Publish TreeDX to Platfolio Preview
+
+on:
+  push:
+    tags: ["0.0.0-platfolio.auto.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'fractalsynapse/treedx' && github.event.created && !github.event.forced
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLATFOLIO_TEAM_ID: ${{ vars.PLATFOLIO_PREVIEW_TEAM_ID }}
+      PLATFOLIO_PLATFORM_ID: ${{ vars.PLATFOLIO_PREVIEW_PLATFORM_ID }}
+      PLATFOLIO_ENDPOINT: https://staging-api.platfolio.dev/api/v2/publishing/github/platform-releases
+    steps:
+      - name: Require exact staging verification and sealed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          for workflow in release-gate.yml publish.yml; do
+            run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
+              --branch staging --commit "$GITHUB_SHA" --event push --status success \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [[ -z "$run_id" ]]; then
+              echo "$workflow has no successful staging push run for $GITHUB_SHA." >&2
+              exit 1
+            fi
+          done
+
+      - name: Publish the exact tagged recipe through GitHub OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${PLATFOLIO_TEAM_ID:?Configure the preview publisher team ID}"
+          : "${PLATFOLIO_PLATFORM_ID:?Configure the preview listing ID}"
+          audience="${PLATFOLIO_ENDPOINT}#${PLATFOLIO_TEAM_ID}/${PLATFOLIO_PLATFORM_ID}"
+          proof="$(curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --data-urlencode "audience=$audience" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')"
+          echo "::add-mask::$proof"
+          payload="$(jq -cn --arg teamId "$PLATFOLIO_TEAM_ID" --arg platformId "$PLATFOLIO_PLATFORM_ID" \
+            --arg tag "$GITHUB_REF_NAME" '{teamId: $teamId, platformId: $platformId, tag: $tag}')"
+          curl --fail-with-body --silent --show-error --retry 3 --max-time 60 \
+            --header "Authorization: Bearer $proof" --header 'Content-Type: application/json' \
+            --data "$payload" "$PLATFOLIO_ENDPOINT" |
+            jq -e --arg tag "$GITHUB_REF_NAME" 'select(.version == $tag)'
