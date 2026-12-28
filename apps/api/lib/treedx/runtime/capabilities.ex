@@ -13,6 +13,7 @@ defmodule TreeDx.Capabilities do
     "graph:refresh",
     "graph:query",
     "workspace:create",
+    "workspace:write",
     "workspace:exec:read_only",
     "workspace:exec:verification",
     "workspace:exec:write_limited",
@@ -57,6 +58,10 @@ defmodule TreeDx.Capabilities do
       {:error, %{code: "authentication_required", message: "Authentication required."}}
     end
   end
+
+  def effective_scope(%{"repositoryCredential" => repo}, repo_id, _opts)
+      when is_binary(repo_id) and repo != repo_id,
+      do: denied(repo: repo_id)
 
   def effective_scope(principal, repo_id, _opts) do
     actor_id = principal["actorId"] || principal[:actorId] || principal[:actor_id]

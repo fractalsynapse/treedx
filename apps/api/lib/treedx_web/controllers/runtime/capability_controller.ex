@@ -22,6 +22,36 @@ defmodule TreeDxWeb.CapabilityController do
     end
   end
 
+  def put_grant(
+        conn,
+        %{"repositoryCredential" => %{"grantId" => id, "ttlSeconds" => ttl} = request} = params
+      )
+      when map_size(params) == 1 and map_size(request) == 2 do
+    with {:ok, principal} <- require_principal(conn),
+         {:ok, credential} <-
+           TreeDx.Auth.RepositoryCredentials.issue(principal, id, ttl) do
+      TreeDx.Audit.append("auth.repository_credential_issued", %{
+        actor_id: principal["actorId"],
+        tenant_id: principal["tenantId"],
+        repo_id: credential.repositoryId,
+        data: %{grantId: credential.grantId}
+      })
+
+      conn
+      |> Plug.Conn.put_resp_header("cache-control", "no-store")
+      |> ok(%{repositoryCredential: credential})
+    else
+      {:error, error} -> error(conn, status_for(error[:code] || error["code"]), error)
+    end
+  end
+
+  def put_grant(conn, %{"repositoryCredential" => _}) do
+    error(conn, 422, %{
+      code: "validation_error",
+      message: "Use repositoryCredential with grantId and ttlSeconds."
+    })
+  end
+
   def put_grant(conn, params) do
     with {:ok, principal} <- require_principal(conn),
          {:ok, _scope} <-

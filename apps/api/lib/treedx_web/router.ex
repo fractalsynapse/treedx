@@ -8,6 +8,12 @@ defmodule TreeDxWeb.Router do
 
   scope "/", TreeDxWeb do
     get("/metrics", MetricsController, :prometheus)
+
+    post(
+      "/.well-known/shared-service-credentials",
+      SharedServiceCredentialController,
+      :issue
+    )
   end
 
   scope "/api/v1", TreeDxWeb do

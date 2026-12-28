@@ -38,8 +38,9 @@ pub use migration::{
     get_migration, get_mirror_sync, list_mirror_syncs, put_migration, put_mirror_sync,
 };
 pub use policy::{
-    get_connected_token, get_dev_token_by_hash, list_capability_grants, put_capability_grant,
-    put_connected_token, put_dev_token, put_policy_refresh, resolve_effective_scope,
+    get_capability_grant, get_connected_token, get_dev_token_by_hash, list_capability_grants,
+    put_capability_grant, put_connected_token, put_dev_token, put_policy_refresh,
+    resolve_effective_scope,
 };
 pub use recovery::{compact_storage, create_backup, list_tdb_logs};
 pub use search::{

@@ -206,6 +206,9 @@ defmodule TreeDx.Store do
   def put_capability_grant(input),
     do: call_json(&TreeDx.Native.put_capability_grant/2, data_dir(), Jason.encode!(input))
 
+  def get_capability_grant(id),
+    do: call_json(&TreeDx.Native.get_capability_grant/2, data_dir(), id)
+
   def list_capability_grants(input \\ %{}),
     do: call_json(&TreeDx.Native.list_capability_grants/2, data_dir(), Jason.encode!(input))
 

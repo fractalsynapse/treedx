@@ -20,7 +20,7 @@ required by the route itself.
 | POST | `/api/v1/policy/refresh` | `PolicyController.refresh` | `policy:write` | no | no | no | no | no | `policy.refreshed` | implement revocation payload |
 | GET | `/api/v1/policy/capabilities` | `CapabilityController.capabilities` | `policy:read` | no | no | no | no | no | none | none |
 | GET | `/api/v1/policy/grants` | `CapabilityController.grants` | `policy:read` | optional | no | no | no | no | none | none |
-| POST | `/api/v1/policy/grants` | `CapabilityController.put_grant` | `policy:write` | optional | no | no | no | no | `policy.grant.updated` | add revocation fields |
+| POST | `/api/v1/policy/grants` | `CapabilityController.put_grant` | `policy:write` | optional | no | no | no | no | `policy.grant.updated`, `auth.repository_credential_issued` | Write grants or issue a credential for an active content grant on one repository |
 | GET | `/api/v1/audit/events` | `AuditController.events` | `audit:read` | optional | no | no | no | no | none | ensure redaction |
 | POST | `/api/v1/federation/query/plan` | `FederationController.plan_query` | `query:federated` | yes | yes | yes | no | no | federation planning audit | leakage tests |
 | GET | `/api/v1/node` | `NodeController.show` | `registry:read` | no | no | no | no | no | none | none |
@@ -59,7 +59,7 @@ required by the route itself.
 | GET | `/api/v1/repos/:repo_id/artifacts` | `ArtifactController.index` | `files:read` | yes | no | no | no | no | none | production hardening artifact lifecycle; logical metadata only |
 | GET | `/api/v1/repos/:repo_id/artifacts/:artifact_id` | `ArtifactController.show` | `files:read` | yes | no | no | no | no | none | production hardening artifact lifecycle; logical metadata only |
 | DELETE | `/api/v1/repos/:repo_id/artifacts/:artifact_id` | `ArtifactController.delete` | `policy:write` | yes | no | no | no | no | `artifact.deleted` | production hardening artifact lifecycle; logical metadata only |
-| POST | `/api/v1/repos/:repo_id/workspaces` | `RepoController.create_workspace` | `workspace:create` plus repo mode capability | yes | yes | yes | no | no | `workspace.created` | persist policy hash |
+| POST | `/api/v1/repos/:repo_id/workspaces` | `RepoController.create_workspace` | `workspace:create` plus `repos:read` for read-only mode or `workspace:write` or `repos:write` for writable mode | yes | yes | yes | no | no | `workspace.created` | persist policy hash |
 | GET | `/api/v1/repos/:repo_id/mirrors` | `RegistryController.mirrors` | `mirror:read` | yes | optional | no | no | no | none | credential hygiene |
 | POST | `/api/v1/repos/:repo_id/mirrors` | `RegistryController.put_mirror` | `mirror:write` | yes | optional | no | no | no | mirror write audit | credential hygiene |
 | POST | `/api/v1/repos/:repo_id/mirrors/:mirror_id/sync` | `RegistryController.sync_mirror` | `mirror:write`, `git:fetch` | yes | optional | no | no | no | mirror sync audit | credential hygiene |

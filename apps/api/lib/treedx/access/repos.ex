@@ -48,7 +48,39 @@ defmodule TreeDx.Repos do
 
   def register(params, principal) do
     with {:ok, _scope} <- TreeDx.Capabilities.require_capability(principal, "repos:write", nil),
-         {:ok, input} <- normalize_registration(params),
+         do: register_managed(params, principal)
+  end
+
+  def register_binding("binding-" <> hash = name, tenant) when byte_size(hash) == 64 do
+    with {:ok, repos} <- TreeDx.Store.list_repositories() do
+      case Enum.find(repos, &(&1["repositoryName"] == name)) do
+        nil ->
+          register_managed(%{"repositoryName" => name}, %{
+            "actorId" => "shared-service-provisioner",
+            "tenantId" => tenant
+          })
+
+        %{"id" => repo_id, "storageKind" => "managed", "storageRelativePath" => path} = repo ->
+          with true <- path == TreeDx.RepositoryStorage.storage_relative_path(name),
+               :ok <- validate_registered_path(TreeDx.RepositoryStorage.path!(repo)),
+               {:ok, placement} <- TreeDx.Store.get_repository_placement(repo_id),
+               {:ok, placement} <-
+                 if(is_nil(placement), do: ensure_placement(repo), else: {:ok, placement}) do
+            {:ok, %{repo: public_repo(repo), placement: public_placement(placement)}}
+          end
+
+        _ ->
+          {:error,
+           %{
+             code: "conflict",
+             message: "The managed binding repository conflicts with an existing repository."
+           }}
+      end
+    end
+  end
+
+  defp register_managed(params, principal) do
+    with {:ok, input} <- normalize_registration(params),
          :ok <- ensure_registration_path(input, params),
          {:ok, repo} <- put_repository_record(input, input.repositoryName || input.name),
          {:ok, placement} <- ensure_placement(repo) do
@@ -61,6 +93,10 @@ defmodule TreeDx.Repos do
 
       {:ok, %{repo: public_repo(repo), placement: public_placement(placement)}}
     end
+  end
+
+  def list(%{"repositoryCredential" => repository} = principal) do
+    with {:ok, repo} <- get(repository, principal), do: {:ok, [repo]}
   end
 
   def list(principal) do

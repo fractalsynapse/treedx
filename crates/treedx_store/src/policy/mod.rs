@@ -146,6 +146,7 @@ pub fn put_capability_grant(
             &record.paths,
         );
     }
+    record.revision = Some(uuid::Uuid::new_v4());
     put_record(
         data_dir,
         "catalog/capability_grants.tdb",
@@ -175,6 +176,18 @@ pub fn list_capability_grants(
                 .unwrap_or(true)
         })
         .collect())
+}
+
+pub fn get_capability_grant(
+    data_dir: &Path,
+    id: &str,
+) -> Result<Option<CapabilityGrantRecord>, StoreError> {
+    get_record(
+        data_dir,
+        "catalog/capability_grants.tdb",
+        "capability_grant",
+        id,
+    )
 }
 
 pub fn put_connected_token(

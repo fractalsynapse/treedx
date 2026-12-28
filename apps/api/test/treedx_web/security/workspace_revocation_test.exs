@@ -23,7 +23,7 @@ defmodule TreeDxWeb.WorkspaceRevocationTest do
         "repoIds" => [repo_id],
         "capabilities" => [
           "repos:read",
-          "repos:write",
+          "workspace:write",
           "workspace:create",
           "files:read",
           "files:write",
@@ -52,6 +52,9 @@ defmodule TreeDxWeb.WorkspaceRevocationTest do
 
     workspace_id = workspace["workspaceId"]
     assert is_binary(workspace["policyHash"])
+    {:ok, scope} = TreeDx.Store.resolve_effective_scope("actor_limited", repo_id)
+    assert "workspace:write" in scope["capabilities"]
+    refute "repos:write" in scope["capabilities"]
 
     refresh =
       build_conn()

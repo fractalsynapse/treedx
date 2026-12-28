@@ -4,10 +4,24 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
+
+mod cache;
+use cache::{
+    next_seq_unlocked, remove_from_index_after_write, update_index_after_write,
+    with_index_unlocked, IndexCache,
+};
+mod read;
+pub(crate) use read::validate_envelope;
+use read::{replay_envelopes_unlocked, visit_envelopes_unlocked};
+
+#[cfg(test)]
+thread_local! {
+    static VALIDATED_RECORDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,14 +37,43 @@ pub struct LogEnvelope<T> {
 }
 
 static LOG_LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
-static LOG_INDEXES: OnceLock<Mutex<HashMap<(PathBuf, String), LogIndex>>> = OnceLock::new();
+static LOG_INDEXES: OnceLock<Mutex<IndexCache>> = OnceLock::new();
+
+pub fn set_cache_budget(bytes: usize) {
+    let mut cache = LOG_INDEXES
+        .get_or_init(Default::default)
+        .lock()
+        .expect("treedx log index poisoned");
+    cache.budget = bytes;
+    cache.enforce();
+}
+
+pub fn cache_stats() -> (usize, usize, usize) {
+    let cache = LOG_INDEXES
+        .get_or_init(Default::default)
+        .lock()
+        .expect("treedx log index poisoned");
+    (cache.indexes.len(), cache.bytes(), cache.budget)
+}
+
+#[derive(Clone, Copy)]
+struct RecordPosition {
+    offset: u64,
+    line: usize,
+}
 
 #[derive(Clone)]
 struct LogIndex {
     file_len: u64,
     modified: Option<SystemTime>,
     next_seq: u64,
-    latest: BTreeMap<String, serde_json::Value>,
+    line_count: usize,
+    // Derived positions in the existing validated log remain useful when its
+    // payloads exceed the cache share. They are charged and evicted separately.
+    positions: Option<BTreeMap<String, RecordPosition>>,
+    position_bytes: usize,
+    latest: Option<BTreeMap<String, serde_json::Value>>,
+    bytes: usize,
 }
 
 fn lock_for(path: &Path) -> Arc<Mutex<()>> {
@@ -53,7 +96,7 @@ pub fn warm_log(path: &Path, kind: &str) -> Result<(), StoreError> {
     let lock = lock_for(path);
     let _guard = lock.lock().expect("treedx log lock poisoned");
     ensure_log_unlocked(path, kind)?;
-    ensure_index_unlocked(path, kind)
+    with_index_unlocked(path, kind, |_| ())
 }
 
 fn ensure_log_unlocked(path: &Path, kind: &str) -> Result<(), StoreError> {
@@ -229,9 +272,22 @@ pub fn replay_latest<T: DeserializeOwned + Serialize + Clone>(
     let lock = lock_for(path);
     let _guard = lock.lock().expect("treedx log lock poisoned");
     ensure_log_unlocked(path, kind)?;
-    let index = load_index_unlocked(path, kind)?;
-    index
-        .latest
+    let cached = with_index_unlocked(path, kind, |index| index.latest.clone())?;
+    let latest = match cached {
+        Some(latest) => latest,
+        None => {
+            let mut latest = BTreeMap::new();
+            visit_envelopes_unlocked::<serde_json::Value>(path, kind, |envelope| {
+                if envelope.op == "delete" {
+                    latest.remove(&envelope.record_id);
+                } else {
+                    latest.insert(envelope.record_id, envelope.payload);
+                }
+            })?;
+            latest
+        }
+    };
+    latest
         .into_iter()
         .map(|(id, value)| Ok((id, serde_json::from_value(value)?)))
         .collect()
@@ -245,171 +301,45 @@ pub fn replay_record<T: DeserializeOwned + Serialize + Clone>(
     let lock = lock_for(path);
     let _guard = lock.lock().expect("treedx log lock poisoned");
     ensure_log_unlocked(path, kind)?;
-    ensure_index_unlocked(path, kind)?;
-    let key = (path.to_path_buf(), kind.to_string());
-    let indexes = LOG_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
-    let payload = {
-        let indexes = indexes.lock().expect("treedx log index poisoned");
-        indexes
-            .get(&key)
-            .and_then(|index| index.latest.get(record_id))
-            .cloned()
-    };
-
+    let (complete, mut payload, indexed, position) = with_index_unlocked(path, kind, |index| {
+        (
+            index.latest.is_some(),
+            index
+                .latest
+                .as_ref()
+                .and_then(|latest| latest.get(record_id))
+                .cloned(),
+            index.positions.is_some(),
+            index
+                .positions
+                .as_ref()
+                .and_then(|positions| positions.get(record_id))
+                .copied(),
+        )
+    })?;
+    if !complete {
+        if indexed {
+            payload = match position {
+                Some(position) => read::read_indexed_record(path, kind, record_id, position)?,
+                None => None,
+            };
+        } else {
+            visit_envelopes_unlocked::<serde_json::Value>(path, kind, |envelope| {
+                if envelope.record_id == record_id {
+                    payload = if envelope.op == "delete" {
+                        None
+                    } else {
+                        Some(envelope.payload)
+                    };
+                }
+            })?;
+        }
+    }
     payload
         .map(serde_json::from_value)
         .transpose()
         .map_err(Into::into)
 }
 
-fn next_seq_unlocked(path: &Path, kind: &str) -> Result<u64, StoreError> {
-    ensure_index_unlocked(path, kind)?;
-    let key = (path.to_path_buf(), kind.to_string());
-    let indexes = LOG_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
-    Ok(indexes
-        .lock()
-        .expect("treedx log index poisoned")
-        .get(&key)
-        .map(|index| index.next_seq)
-        .unwrap_or(1))
-}
-
-fn load_index_unlocked(path: &Path, kind: &str) -> Result<LogIndex, StoreError> {
-    ensure_index_unlocked(path, kind)?;
-    let key = (path.to_path_buf(), kind.to_string());
-    let indexes = LOG_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
-    Ok(indexes
-        .lock()
-        .expect("treedx log index poisoned")
-        .get(&key)
-        .cloned()
-        .unwrap_or(LogIndex {
-            file_len: 0,
-            modified: None,
-            next_seq: 1,
-            latest: BTreeMap::new(),
-        }))
-}
-
-fn ensure_index_unlocked(path: &Path, kind: &str) -> Result<(), StoreError> {
-    let metadata = fs::metadata(path)?;
-    let modified = metadata.modified().ok();
-    let key = (path.to_path_buf(), kind.to_string());
-    let indexes = LOG_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
-    if indexes
-        .lock()
-        .expect("treedx log index poisoned")
-        .get(&key)
-        .filter(|index| index.file_len == metadata.len() && index.modified == modified)
-        .is_some()
-    {
-        return Ok(());
-    }
-    let envelopes = replay_envelopes_unlocked::<serde_json::Value>(path, kind)?;
-    let mut latest = BTreeMap::new();
-    for envelope in &envelopes {
-        if envelope.op == "delete" {
-            latest.remove(&envelope.record_id);
-        } else {
-            latest.insert(envelope.record_id.clone(), envelope.payload.clone());
-        }
-    }
-    let index = LogIndex {
-        file_len: metadata.len(),
-        modified,
-        next_seq: envelopes.last().map(|entry| entry.seq + 1).unwrap_or(1),
-        latest,
-    };
-    indexes
-        .lock()
-        .expect("treedx log index poisoned")
-        .insert(key, index);
-    Ok(())
-}
-
-fn update_index_after_write(
-    path: &Path,
-    kind: &str,
-    next_seq: u64,
-    records: Vec<(String, serde_json::Value)>,
-) -> Result<(), StoreError> {
-    let metadata = fs::metadata(path)?;
-    let key = (path.to_path_buf(), kind.to_string());
-    let indexes = LOG_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut indexes = indexes.lock().expect("treedx log index poisoned");
-    let index = indexes.entry(key).or_insert(LogIndex {
-        file_len: 0,
-        modified: None,
-        next_seq: 1,
-        latest: BTreeMap::new(),
-    });
-    for (record_id, payload) in records {
-        index.latest.insert(record_id, payload);
-    }
-    index.file_len = metadata.len();
-    index.modified = metadata.modified().ok();
-    index.next_seq = next_seq;
-    Ok(())
-}
-
-fn remove_from_index_after_write(
-    path: &Path,
-    kind: &str,
-    next_seq: u64,
-    record_id: &str,
-) -> Result<(), StoreError> {
-    let metadata = fs::metadata(path)?;
-    let key = (path.to_path_buf(), kind.to_string());
-    let indexes = LOG_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut indexes = indexes.lock().expect("treedx log index poisoned");
-    let index = indexes.entry(key).or_insert(LogIndex {
-        file_len: 0,
-        modified: None,
-        next_seq: 1,
-        latest: BTreeMap::new(),
-    });
-    index.latest.remove(record_id);
-    index.file_len = metadata.len();
-    index.modified = metadata.modified().ok();
-    index.next_seq = next_seq;
-    Ok(())
-}
-
-fn replay_envelopes_unlocked<T: DeserializeOwned + Serialize>(
-    path: &Path,
-    kind: &str,
-) -> Result<Vec<LogEnvelope<T>>, StoreError> {
-    let file = fs::File::open(path)?;
-    let mut out = Vec::new();
-    for (index, line) in BufReader::new(file).lines().enumerate() {
-        let line_no = index + 1;
-        let line = line?;
-        if line_no == 1 && line.starts_with("# treedx:") {
-            continue;
-        }
-        if line.trim().is_empty() {
-            continue;
-        }
-        let envelope: LogEnvelope<T> =
-            serde_json::from_str(&line).map_err(|err| StoreError::InvalidRecord {
-                file: path.display().to_string(),
-                line: line_no,
-                message: err.to_string(),
-            })?;
-        if envelope.record_kind != kind {
-            return Err(StoreError::InvalidRecord {
-                file: path.display().to_string(),
-                line: line_no,
-                message: format!("expected kind {kind}, got {}", envelope.record_kind),
-            });
-        }
-        if payload_hash(&envelope.payload)? != envelope.payload_hash {
-            return Err(StoreError::Checksum {
-                file: path.display().to_string(),
-                line: line_no,
-            });
-        }
-        out.push(envelope);
-    }
-    Ok(out)
-}
+#[cfg(test)]
+mod lookup_tests;

@@ -23,6 +23,33 @@ defmodule TreeDx.CacheTest do
     assert Cache.stats(@table).entries == 0
   end
 
+  test "an exhausted zero byte budget retains no values while preserving loader results" do
+    assert {:ok, "loaded"} =
+             Cache.get_or_load(@table, :zero, 1_000, 10, 0, fn -> {:ok, "loaded"} end)
+
+    assert Cache.stats(@table) == %{entries: 0, approx_bytes: 0}
+  end
+
+  test "accounts for legacy rows and preserves newest values when enforcing both limits" do
+    legacy = String.duplicate("a", 100)
+    current = %{"path" => "docs/current.md", "body" => String.duplicate("b", 100)}
+    true = :ets.insert(@table, {:legacy, 1, legacy})
+    Cache.put(@table, :older, "another value", 2, nil, nil)
+    Cache.put(@table, :current, current, 3, nil, nil)
+
+    size = :erlang.external_size(current)
+
+    assert Cache.stats(@table) == %{
+             entries: 3,
+             approx_bytes:
+               size + :erlang.external_size(legacy) + :erlang.external_size("another value")
+           }
+
+    Cache.evict(@table, %{max_entries: 2, max_bytes: size})
+    assert Cache.stats(@table) == %{entries: 1, approx_bytes: size}
+    assert :ets.lookup_element(@table, :current, 5) == current
+  end
+
   test "uses byte-budget eviction unless an entry limit is explicitly configured" do
     name = "TREEDX_TEST_CACHE_MAX_ENTRIES"
     System.delete_env(name)
@@ -33,6 +60,31 @@ defmodule TreeDx.CacheTest do
 
     System.put_env(name, "512")
     assert Cache.entry_limit(name, 256, 1_000_000) == 512
+  end
+
+  test "byte overrides can only lower their finite RAM allocation" do
+    name = "TREEDX_TEST_CACHE_MAX_BYTES"
+    previous = System.get_env(name)
+
+    on_exit(fn ->
+      if previous, do: System.put_env(name, previous), else: System.delete_env(name)
+    end)
+
+    for value <- [nil, "", "invalid", "-1", "4096garbage", "1.5", "Infinity"] do
+      if value, do: System.put_env(name, value), else: System.delete_env(name)
+      assert Cache.byte_limit(name, 4096) == 4096
+      assert Cache.byte_limit(name, 0) == 0
+    end
+
+    for {value, expected} <- [{"0", 0}, {"1", 1}, {"4096", 4096}, {"4294967296", 4096}] do
+      System.put_env(name, value)
+      assert Cache.byte_limit(name, 4096) == expected
+      assert Cache.byte_limit(name, 0) == 0
+    end
+
+    for invalid <- [nil, -1, 1.5, "4096"] do
+      assert_raise FunctionClauseError, fn -> Cache.byte_limit(name, invalid) end
+    end
   end
 
   test "get_or_load returns cached value and refreshes last accessed metadata" do

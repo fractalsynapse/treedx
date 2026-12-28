@@ -9,6 +9,54 @@ servers:
 security:
 - bearerAuth: []
 paths:
+  /.well-known/shared-service-credentials:
+    post:
+      operationId: issueSharedServiceCredentials
+      summary: Provision a managed repository and issue a scoped credential for an approved service binding.
+      security:
+      - serviceProvisioner: []
+      x-treedx-required-capabilities: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, bindingId, capability, contractVersion, outputs]
+              properties:
+                version: {const: 1}
+                bindingId: {type: string, pattern: '^[a-f0-9]{64}$'}
+                capability: {const: 'treedx@1'}
+                contractVersion: {type: string, pattern: '^1\.[0-9]+\.[0-9]+$'}
+                outputs:
+                  const: {repository: value, token: secret}
+      responses:
+        '200':
+          description: The exact binding, expiry and repository-scoped credential.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [version, bindingId, expiresAt, outputs]
+                properties:
+                  version: {const: 1}
+                  bindingId: {type: string}
+                  expiresAt: {type: string, format: date-time}
+                  outputs:
+                    type: object
+                    additionalProperties: false
+                    required: [repository, token]
+                    properties:
+                      repository: {type: string}
+                      token: {type: string}
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
   /api/v1/health:
     get:
       operationId: getHealth
@@ -180,12 +228,12 @@ paths:
       - bearerAuth: []
     post:
       operationId: putCapabilityGrant
-      summary: Create or replace a capability grant.
+      summary: Create a grant or issue a credential for an active repository content grant.
       x-treedx-required-capabilities:
       - policy:write
       responses:
         '200':
-          description: Create or replace a capability grant. response.
+          description: A saved grant or a newly issued repository credential.
           content:
             application/json:
               schema:
@@ -195,6 +243,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '422':
+          $ref: '#/components/responses/Error'
+        '500':
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
@@ -3357,6 +3407,10 @@ paths:
               $ref: '#/components/schemas/TreeDxImportLocalRepositoryRequest'
 components:
   securitySchemes:
+    serviceProvisioner:
+      type: http
+      scheme: bearer
+      description: The dedicated provisioner credential installed in the provider environment.
     bearerAuth:
       type: http
       scheme: bearer
@@ -3845,7 +3899,25 @@ components:
           - type: 'null'
       additionalProperties: false
     TreeDxCapabilityGrantRequest:
-      $ref: '#/components/schemas/TreeDxCapabilityGrant'
+      oneOf:
+      - $ref: '#/components/schemas/TreeDxCapabilityGrant'
+      - type: object
+        required: [repositoryCredential]
+        additionalProperties: false
+        properties:
+          repositoryCredential:
+            type: object
+            required: [grantId, ttlSeconds]
+            additionalProperties: false
+            properties:
+              grantId:
+                type: string
+                minLength: 1
+                maxLength: 160
+              ttlSeconds:
+                type: integer
+                minimum: 1
+                maximum: 7776000
     TreeDxAuditEvent:
       type: object
       required:
@@ -5439,6 +5511,21 @@ components:
           const: true
         grant:
           $ref: '#/components/schemas/TreeDxCapabilityGrant'
+        repositoryCredential:
+          type: object
+          required: [accessToken, tokenType, expiresAt, repositoryId, grantId]
+          properties:
+            accessToken:
+              type: string
+            tokenType:
+              const: Bearer
+            expiresAt:
+              type: string
+              format: date-time
+            repositoryId:
+              type: string
+            grantId:
+              type: string
       additionalProperties: true
     TreeDxListAuditEventsResponse:
       type: object

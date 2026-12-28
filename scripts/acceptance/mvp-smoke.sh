@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The release gate freshly runs the complete native owner suite before this scene.
+# Reuse its actual reporting boundary cases without a parallel acceptance runner.
+node --test --test-reporter=tap tests/reporting/*.test.ts
+
 if [[ -z "${TREEDX_API_HOST_PORT:-}" && -z "${TREEDX_URL:-}" ]]; then
   TREEDX_API_HOST_PORT="$(
     node -e "const server = require('node:net').createServer(); server.listen(0, '127.0.0.1', () => { console.log(server.address().port); server.close(); });"
@@ -77,6 +81,7 @@ for _ in $(seq 1 120); do
 done
 
 curl -fsS "$TREEDX_URL/api/v1/health" >/dev/null
+node scripts/acceptance/cache-budget.ts "$(compose ps -q treedx-api)" "$TREEDX_URL"
 
 TOKEN="$(
   curl -fsS -X POST "$TREEDX_URL/api/v1/auth/dev-token" \
@@ -163,6 +168,8 @@ artifact_json="$(
 artifact_checksum="$(json_get '.artifact.checksum' <<<"$artifact_json")"
 
 curl -fsS "$TREEDX_URL/api/v1/audit/events?repoId=$repo_id&limit=50" "${AUTH[@]}" >/dev/null
+
+node scripts/acceptance/cache-budget.ts "$(compose ps -q treedx-api)" "$TREEDX_URL"
 
 cat <<SUMMARY
 MVP smoke passed

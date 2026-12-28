@@ -3,6 +3,8 @@ defmodule TreeDx.Native do
   use Rustler, otp_app: :treedx, crate: :treedx_native
 
   def init_data_dir(_data_dir, _opts), do: :erlang.nif_error(:nif_not_loaded)
+  def configure_log_cache(_max_bytes), do: :erlang.nif_error(:nif_not_loaded)
+  def log_cache_stats(), do: :erlang.nif_error(:nif_not_loaded)
   def seed_dev_records(_data_dir, _node_id, _base_url), do: :erlang.nif_error(:nif_not_loaded)
   def seed_local_records(_data_dir, _node_id, _base_url), do: :erlang.nif_error(:nif_not_loaded)
   def put_repository(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
@@ -60,6 +62,7 @@ defmodule TreeDx.Native do
   def put_dev_token(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
   def get_dev_token_by_hash(_data_dir, _token_hash), do: :erlang.nif_error(:nif_not_loaded)
   def put_capability_grant(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
+  def get_capability_grant(_data_dir, _id), do: :erlang.nif_error(:nif_not_loaded)
   def list_capability_grants(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
   def put_connected_token(_data_dir, _input), do: :erlang.nif_error(:nif_not_loaded)
   def get_connected_token(_data_dir, _jti), do: :erlang.nif_error(:nif_not_loaded)

@@ -128,6 +128,7 @@ pub fn seed_dev_records(
         &cap_id,
         &CapabilityGrantRecord {
             id: cap_id.clone(),
+            revision: None,
             actor_id: "actor_demo".to_string(),
             tenant_id: "tenant_demo".to_string(),
             repo_ids: vec!["*".to_string()],
@@ -395,7 +396,7 @@ fn ensure_all_logs(data_dir: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn log_files() -> Vec<(PathBuf, &'static str)> {
+pub(crate) fn log_files() -> Vec<(PathBuf, &'static str)> {
     vec![
         ("catalog/repositories.tdb".into(), "repository"),
         ("catalog/repository_remotes.tdb".into(), "repository_remote"),

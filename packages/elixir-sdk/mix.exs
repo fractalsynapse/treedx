@@ -25,7 +25,7 @@ defmodule TreeDxSdk.MixProject do
     [
       {:jason, "~> 1.4"},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
-      {:yaml_elixir, "~> 2.11", only: :test}
+      {:yaml_elixir, "~> 2.13.0", only: :test}
     ]
   end
 end
