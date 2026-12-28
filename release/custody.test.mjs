@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -10,15 +13,18 @@ test('tag promotion consumes sealed artifacts and contains no build command', ()
   assert.match(promotion, /custody -- verify/u);
   assert.match(workflow, /environment: \$\{\{ contains\(github\.ref_name, '-'\) && 'staging' \|\| 'production' \}\}/u);
   assert.match(workflow, /candidate_branch=staging; else candidate_branch=main/u);
-  assert.match(workflow, /paths-ignore: \['\.github\/workflows\/publish\.yml'\]/u);
 });
 
-test('legacy release gate cannot publish a tag', () => {
-  const workflow = readFileSync('.github/workflows/release-gate.yml', 'utf8');
-  const pushTrigger = workflow.slice(workflow.indexOf('  push:'), workflow.indexOf('\nenv:'));
-  assert.doesNotMatch(pushTrigger, /\n\s+tags:/u);
-  const plan = workflow.slice(workflow.indexOf('  publish-plan:'), workflow.indexOf('  build-publish-image:'));
-  assert.doesNotMatch(plan, /startsWith\(github\.ref, 'refs\/tags\/'\)/u);
+test('release gate verifies while the OCI workflow owns registry writes', () => {
+  const gate = readFileSync('.github/workflows/release-gate.yml', 'utf8');
+  const workflow = readFileSync('.github/workflows/publish.yml', 'utf8');
+  assert.doesNotMatch(gate, /docker\/login-action|docker\/build-push-action|packages: write/u);
+  assert.doesNotMatch(workflow, /DOCKERHUB_|docker\.io/u);
+  assert.match(workflow, /registry: ghcr\.io/u);
+  assert.match(workflow, /packages: write/u);
+  assert.match(workflow, /labels: org\.opencontainers\.image\.source=/u);
+  assert.match(workflow, /Publish verified main images/u);
+  assert.match(workflow, /Verify exact multi-architecture manifests/u);
 });
 
 test('candidate sealing can always find an exact protected-branch gate', () => {
@@ -31,4 +37,44 @@ test('candidate sealing can always find an exact protected-branch gate', () => {
   assert.doesNotMatch(pushTrigger, /\bpaths(?:-ignore)?:/u);
   assert.match(candidate, /--branch "\$GITHUB_REF_NAME" --commit "\$GITHUB_SHA" --event push/u);
   assert.match(candidate, /tags:\n      - "\*\.\*\.\*"\n      - "!0\.0\.0-platfolio\.\*"/u);
+});
+
+test('sealed image references pin both GHCR manifests and reject an unexpected repository or digest', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'treedx-oci-custody-'));
+  try {
+    const evidencePath = join(directory, 'release-evidence-v1.json');
+    const serviceDigest = `sha256:${'1'.repeat(64)}`;
+    const profilerDigest = `sha256:${'2'.repeat(64)}`;
+    const env = {
+      ...process.env,
+      GITHUB_REF: 'refs/heads/staging',
+      TREESEED_TREEDX_DIGEST: serviceDigest,
+      TREESEED_TREEDX_PROFILER_DIGEST: profilerDigest,
+    };
+    const run = (...args) => spawnSync(process.execPath, ['release/custody.mjs', ...args], { env, encoding: 'utf8' });
+
+    const sealed = run('seal', evidencePath, directory);
+    assert.equal(sealed.status, 0, sealed.stderr);
+    const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'));
+    assert.deepEqual(evidence.artifacts.map(({ identity }) => identity), [
+      `ghcr.io/fractalsynapse/treedx@${serviceDigest}`,
+      `ghcr.io/fractalsynapse/treedx-profiler@${profilerDigest}`,
+    ]);
+    const verified = run('verify', evidencePath);
+    assert.equal(verified.status, 0, verified.stderr);
+
+    const service = evidence.artifacts[0];
+    for (const identity of [
+      `ghcr.io/fractalsynapse/treedx@${profilerDigest}`,
+      `ghcr.io/another-owner/treedx@${serviceDigest}`,
+    ]) {
+      service.identity = identity;
+      writeFileSync(evidencePath, JSON.stringify(evidence));
+      const rejected = run('verify', evidencePath);
+      assert.equal(rejected.status, 1);
+      assert.match(rejected.stderr, /wrong OCI identity for treedx-image/u);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

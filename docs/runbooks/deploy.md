@@ -53,29 +53,18 @@ the consumer, and revoke the previous grant using `POST /api/v1/policy/refresh`.
 
 ## Images and service configuration
 
-TreeDX publishes two Docker Hub images:
+TreeDX publishes two OCI images to GitHub Container Registry:
 
-- `treeseed/treedx`: the stripped production API service image.
-- `treeseed/treedx-profiler`: the Debian-based profiling and acceptance
+- `ghcr.io/fractalsynapse/treedx` is the production API service.
+- `ghcr.io/fractalsynapse/treedx-profiler` is the profiling and acceptance
   utility image.
 
-- `treeseed/treedx:latest` and `treeseed/treedx-profiler:latest` are published
-  from verified `main` branch updates.
-- `treeseed/treedx:<semver>` and `treeseed/treedx-profiler:<semver>` are
-  published from verified semantic-version git tags, for example `0.1.0` or
-  `1.2.3-alpha.1`.
-- Published tags are multi-architecture images for `linux/amd64` and
-  `linux/arm64`.
-- Release images are built on native GitHub-hosted AMD64 and ARM64 runners,
-  verified and profiled independently on each architecture, then assembled into
-  one Docker manifest.
-- Architecture-specific tags are published alongside the manifest using the
-  final tag as the prefix, for example `latest-amd64`, `latest-arm64`,
-  `0.1.0-amd64`, and `0.1.0-arm64`.
-- Versioned Docker tags come directly from git tags. There is no separate
-  version file. Tags with build metadata such as `1.2.3+build.5` are not used
-  because Docker tags cannot preserve `+` while keeping the image tag identical
-  to the git tag.
+Both images support `linux/amd64` and `linux/arm64`. Verified `main` builds
+publish `latest`, and release tags publish the matching semantic version.
+Managed release Compose pins the service image by digest. Pulls from private
+GHCR packages require credentials with package read access. Existing deployments
+can retain their original Docker Hub pins until their next reviewed upgrade.
+[OCI release workflow](release-gate.md#oci-image-publishing)
 
 1. Configure required runtime variables:
    - `TREEDX_DATA_DIR`
@@ -104,7 +93,7 @@ GET /metrics
 6. Confirm production logs are JSON and do not contain raw secrets or local
    filesystem paths.
 
-The published `treeseed/treedx` service image uses a slim Debian runtime with a
+The published `ghcr.io/fractalsynapse/treedx` service image uses a slim Debian runtime with a
 minimal entrypoint. The entrypoint creates and `chown`s `$TREEDX_DATA_DIR` for
 mounted-volume platforms such as Railway, then drops privileges and runs the
 TreeDX release as UID/GID `65532:65532`. It intentionally omits profiler source,
@@ -123,7 +112,7 @@ securityContext:
   fsGroup: 65532
 ```
 
-The `treeseed/treedx-profiler` image is Debian-based and includes the
+The `ghcr.io/fractalsynapse/treedx-profiler` image is Debian-based and includes the
 `treedx_profiler` executable plus profiler scenario, fixture, reliability
 budget, and OpenAPI files. Use it for profile and acceptance workloads rather
 than as the production API service runtime.

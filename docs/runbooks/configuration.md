@@ -223,15 +223,8 @@ path relative to `TREEDX_DATA_DIR`. Absolute local repository paths are
 compatibility-only and must not appear in public responses, audits, metrics,
 logs, federation catalogs, or profiler reports.
 
-## CI/CD Secrets
+## CI/CD credentials
 
-The root TreeDX workflow uses GitHub's `production` environment only for Docker
-publishing after all tests pass.
-
-Required production environment secrets:
-
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN`
-
-The root workflow does not require npm, Node, or the ignored TypeScript SDK
-package.
+GitHub Actions uses `GITHUB_TOKEN` to write OCI images to GHCR. Branch builds use
+the matching `staging` or `production` environment. SDK publication credentials
+are documented in the [release runbook](sdk-release.md#package-registry-setup).
