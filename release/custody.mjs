@@ -16,7 +16,7 @@ const files = (directory) => readdirSync(directory, { withFileTypes: true }).fla
 
 if (process.argv[2] === 'seal') {
   const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  const version = JSON.parse(readFileSync(resolve(root, 'packages/ts-sdk/package.json'), 'utf8')).version;
+  const { name: npmPackage, version } = JSON.parse(readFileSync(resolve(root, 'packages/ts-sdk/package.json'), 'utf8'));
   const imageDigests = [
     ['treedx-image', treeDxImages['treedx-image'], process.env.TREESEED_TREEDX_DIGEST],
     ['treedx-profiler-image', treeDxImages['treedx-profiler-image'], process.env.TREESEED_TREEDX_PROFILER_DIGEST],
@@ -31,7 +31,7 @@ if (process.argv[2] === 'seal') {
     artifacts.push({ id: `asset-${createHash('sha256').update(identity).digest('hex').slice(0, 12)}`, kind, identity, digest: sha256(path), mediaType, size: statSync(path).size });
   }
   const receiptDigest = `sha256:${createHash('sha256').update(`${sourceCommit}\n${artifacts.map(({ digest }) => digest).join('\n')}`).digest('hex')}`;
-  const names = ['@treeseed/treedx', 'treedx', 'treedx', 'treedx'];
+  const names = [npmPackage, 'treedx', 'treedx', 'treedx'];
   const evidence = releaseEvidenceSchema.parse({
     schemaVersion: 'treeseed.release-evidence/v1',
     candidate: { id: `candidate-${sourceCommit.slice(0, 12)}`, receiptDigest, sourceCommit, stagingRef: process.env.GITHUB_REF ?? 'refs/heads/staging', workflowRunId: process.env.GITHUB_RUN_ID ?? '1', createdAt: new Date().toISOString() },

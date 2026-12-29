@@ -1,0 +1,13 @@
+site_name: TreeDX Documentation
+site_description: Deploy TreeDX and integrate its repository API and SDKs.
+site_url: https://fractalsynapse.github.io/treedx/
+repo_url: https://github.com/fractalsynapse/treedx
+repo_name: fractalsynapse/treedx
+edit_uri: blob/main/docs/
+strict: true
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+theme:
+  name: mkdocs

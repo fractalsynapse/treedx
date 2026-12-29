@@ -1,6 +1,6 @@
 # TypeScript TreeDX SDK
 
-`@treeseed/treedx` is the generic TypeScript SDK for TreeDX. It implements the
+`@fractalsynapse/treedx` is the generic TypeScript SDK for TreeDX. It implements the
 shared `packages/sdk-spec` architecture, follows `docs/api/openapi.yaml`, and
 does not encode TreeSeed product semantics. `packages/trsd-sdk` is a downstream
 TreeSeed consumer/reference only.
@@ -12,19 +12,21 @@ first-class module methods and a validated raw operation fallback.
 ## Install
 
 ```bash
-npm install @treeseed/treedx
+npm install @fractalsynapse/treedx
 ```
+
+For a prerelease, install `@fractalsynapse/treedx@rc`.
 
 Import the package as:
 
 ```ts
-import { TreeDxClient, TreeDxApiError } from '@treeseed/treedx';
+import { TreeDxClient, TreeDxApiError } from '@fractalsynapse/treedx';
 ```
 
 ## Configure Client
 
 ```ts
-import { TreeDxClient } from '@treeseed/treedx';
+import { TreeDxClient } from '@fractalsynapse/treedx';
 
 const client = new TreeDxClient({
   baseUrl: 'http://localhost:4000',
@@ -165,7 +167,7 @@ Pagination helpers preserve opaque cursor values and page metadata. SDK code
 must not decode TreeDX cursor internals.
 
 ```ts
-import { getNextCursor } from '@treeseed/treedx/treedx/client';
+import { getNextCursor } from '@fractalsynapse/treedx/treedx/client';
 ```
 
 ## Binary And Multipart

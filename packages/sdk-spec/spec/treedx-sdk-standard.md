@@ -134,7 +134,7 @@ Required language package roots:
 
 | Language | Package | Public Package Name |
 | --- | --- | --- |
-| TypeScript | `packages/ts-sdk` | `@treeseed/treedx` |
+| TypeScript | `packages/ts-sdk` | `@fractalsynapse/treedx` |
 | Python | `packages/python-sdk` | `treedx` / `treedx` |
 | Rust | `packages/rust-sdk` | `treedx` / `treedx` |
 | Elixir | `packages/elixir-sdk` | `:treedx` / `TreeDxSdk` |

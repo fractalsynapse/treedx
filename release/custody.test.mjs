@@ -4,6 +4,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readNpmDistTags } from './npm-dist-tags.ts';
+
+test('registry lookup distinguishes missing npm package and RC-only metadata from registry failures', async () => {
+  const packageName = '@fractalsynapse/treedx';
+  const expectedTags = { rc: '0.3.0-rc.20' };
+  const tags = await readNpmDistTags(packageName, async (url, options) => {
+    assert.equal(url, 'https://registry.npmjs.org/%40fractalsynapse%2Ftreedx');
+    assert.equal(options.headers.accept, 'application/vnd.npm.install-v1+json');
+    return Response.json({ 'dist-tags': expectedTags });
+  });
+  assert.deepEqual(tags, expectedTags);
+  assert.deepEqual(await readNpmDistTags(packageName, async () => new Response(null, { status: 404 })), {});
+  await assert.rejects(readNpmDistTags(packageName, async () => new Response(null, { status: 401 })), /401/u);
+  await assert.rejects(readNpmDistTags(packageName, async () => new Response(null, { status: 503 })), /503/u);
+  await assert.rejects(readNpmDistTags(packageName, async () => Response.json({ 'dist-tags': { latest: null } })), /Invalid npm dist-tags/u);
+});
 
 test('tag promotion consumes sealed artifacts and contains no build command', () => {
   const workflow = readFileSync('.github/workflows/publish.yml', 'utf8');
@@ -70,6 +86,7 @@ test('sealed image references pin both GHCR manifests and reject an unexpected r
     const sealed = run('seal', evidencePath, directory);
     assert.equal(sealed.status, 0, sealed.stderr);
     const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'));
+    assert.equal(evidence.packages[0].name, '@fractalsynapse/treedx');
     assert.deepEqual(evidence.artifacts.map(({ identity }) => identity), [
       `ghcr.io/fractalsynapse/treedx@${serviceDigest}`,
       `ghcr.io/fractalsynapse/treedx-profiler@${profilerDigest}`,
