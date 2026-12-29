@@ -867,7 +867,7 @@ jobs:
       needs.test-rust-sdk.result == 'success' &&
       needs.test-elixir-sdk.result == 'success'
     runs-on: ubuntu-24.04
-    name: Publish TypeScript SDK
+    name: Package TypeScript SDK
     environment:
       name: production
       deployment: false
@@ -924,22 +924,6 @@ jobs:
           name: ts-sdk-npm-package
           path: packages/ts-sdk/release-artifacts/*.tgz
           if-no-files-found: error
-
-      - name: Publish npm package
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          if [[ "$version" == *-* ]]; then
-            npm publish --access public --tag rc
-          else
-            echo "Stable npm publication requires a separately governed workflow." >&2
-            exit 1
-          fi
-        working-directory: packages/ts-sdk
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   package-python-sdk:
     needs:

@@ -1,6 +1,6 @@
 defmodule TreeDx.Version do
   @moduledoc false
-  @version "0.3.0-rc.20"
+  @version "0.3.0-rc.21"
   @api_version "v1"
 
   def version, do: @version
