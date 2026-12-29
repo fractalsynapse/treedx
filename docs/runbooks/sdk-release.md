@@ -40,7 +40,7 @@ behavior.
 
 On release-path pushes, the integrated workflow builds and uploads package
 artifacts after the required service profile gates pass. The tagged
-[candidate promotion workflow](../../.github/workflows/publish.yml) publishes
+[candidate promotion workflow](https://github.com/fractalsynapse/treedx/blob/main/.github/workflows/publish.yml) publishes
 the exact sealed archives and images, verifies their registry checksums, and
 creates the GitHub release. Candidate builds and archive jobs retain their
 environment protection without creating GitHub deployment records.

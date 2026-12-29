@@ -1,0 +1,46 @@
+name: TreeDX Documentation
+
+on:
+  pull_request:
+    branches: [staging, main]
+    paths: [docs/**, mkdocs.yml, .github/workflows/docs-pages.yml]
+  push:
+    branches: [staging, main]
+    paths: [docs/**, mkdocs.yml, .github/workflows/docs-pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: treedx-documentation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install mkdocs==1.6.1
+      - run: python -m mkdocs build --site-dir _site
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: _site
+
+  deploy:
+    if: github.repository == 'fractalsynapse/treedx' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: production
+      deployment: false
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

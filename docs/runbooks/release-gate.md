@@ -150,7 +150,7 @@ four SDKs as CI artifacts. Verify those package formats locally with
 
 ## OCI image publishing
 
-[Build or Promote TreeDX Candidate](../../.github/workflows/publish.yml) builds
+[Build or Promote TreeDX Candidate](https://github.com/fractalsynapse/treedx/blob/main/.github/workflows/publish.yml) builds
 and pushes the service and profiler images on native `linux/amd64` and
 `linux/arm64` GitHub runners. Each build carries a repository source label,
 BuildKit SBOM, and max-mode provenance. The workflow assembles and checks the two
