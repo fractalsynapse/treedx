@@ -1,6 +1,6 @@
 {
   "name": "@treeseed/treedx-release",
-  "version": "0.3.0-rc.19",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
