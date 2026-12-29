@@ -57,6 +57,17 @@ test('release gate verifies while the OCI workflow owns registry writes', () => 
   assert.match(workflow, /Verify exact multi-architecture manifests/u);
 });
 
+test('only tagged promotion publishes to npm and uses GitHub OIDC', () => {
+  const gate = readFileSync('.github/workflows/release-gate.yml', 'utf8');
+  const workflow = readFileSync('.github/workflows/publish.yml', 'utf8');
+  const promotion = workflow.slice(workflow.indexOf('  promote:'), workflow.indexOf('  promotion-does-not-build:'));
+  assert.doesNotMatch(gate, /\bnpm publish\b/u);
+  assert.doesNotMatch(workflow.replace(promotion, ''), /\bnpm publish\b/u);
+  assert.doesNotMatch(workflow, /\b(?:NPM_TOKEN|NODE_AUTH_TOKEN)\b/u);
+  assert.match(promotion, /permissions: \{[^}]*id-token: write/u);
+  assert.match(promotion, /npm publish "\$npm_archive" --access public --tag "\$npm_tag" --provenance/u);
+});
+
 test('candidate sealing can always find an exact protected-branch gate', () => {
   const candidate = readFileSync('.github/workflows/publish.yml', 'utf8');
   const gate = readFileSync('.github/workflows/release-gate.yml', 'utf8');

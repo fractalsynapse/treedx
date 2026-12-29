@@ -133,15 +133,15 @@ without a `v` prefix, matching the Docker publishing policy.
 Prepare the version on a review branch with the checked-in version helper:
 
 ```bash
-scripts/release/bump-release-version.ts 0.3.0-rc.20
-npm --prefix release run check-tag -- 0.3.0-rc.20
+scripts/release/bump-release-version.ts 0.3.0-rc.21
+npm --prefix release run check-tag -- 0.3.0-rc.21
 ```
 
 Land the version through review on `staging` for an RC or `main` for a stable
 release. Wait for the Release Gate and candidate sealing on that exact branch
 head. Tag the sealed commit and push the tag without a `v` prefix. For example:
 
-1. Create `0.3.0-rc.20` at the sealed `staging` commit.
+1. Create `0.3.0-rc.21` at the sealed `staging` commit.
 2. Push that tag to start versioned publication in the `staging` environment.
 3. Verify the GitHub prerelease, both versioned GHCR image digests, and the
    four SDK registry readbacks. Confirm the tag's GitHub deployment succeeded.
@@ -184,19 +184,22 @@ current adapter behavior.
 The TypeScript release publishes publicly as `@fractalsynapse/treedx`. Published
 versions of `@treeseed/treedx` remain available under the previous package name.
 
-An npm maintainer with publish access to the `fractalsynapse` scope must create
-the new package before package-level trusted publishing can be configured. If
-npm still offers direct publishing for granular tokens, use a short-lived
-token scoped to `fractalsynapse` under Packages and scopes. Set it as `NPM_TOKEN`
-on the GitHub `staging` environment for the first tagged release. The workflow
-publishes the sealed candidate archive and verifies its registry digest and
-dist-tags. [npm token setup](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
+To create the package, a maintainer with publish access to `fractalsynapse`
+signs in using `npm login --auth-type=web`. Download the sealed staging
+candidate and check out its exact commit. Verify the candidate with
+`npm --prefix release run custody -- verify /path/to/release-evidence-v1.json`.
+Publish the npm archive from that candidate using
+`npm publish /path/to/sealed.tgz --ignore-scripts --access public --tag rc`.
+After confirming the published archive matches the seal, tag the staging commit
+to complete the other registry and GitHub release checks.
 
-After the package exists, configure GitHub Actions as its trusted publisher.
-Use owner `fractalsynapse`, repository `treedx`, and workflow `publish.yml`.
-Allow `npm publish` for each of the `staging` and `production` GitHub environments.
-Remove the bootstrap environment secret and revoke the token after the first
-release. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+In the npm package settings, configure GitHub Actions as a trusted publisher
+with owner `fractalsynapse`, repository `treedx`, and workflow `publish.yml`.
+Create entries with the `staging` and `production` GitHub environments and allow
+`npm publish` on both. The promotion job obtains npm access through GitHub OIDC.
+Verify the setup with a new RC tag whose version is absent from npm, then
+compare the registry archive to the seal and verify its GitHub provenance.
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 ## Optional Live Integration
 
