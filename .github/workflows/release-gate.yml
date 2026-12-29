@@ -883,7 +883,7 @@ jobs:
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
-          scope: "@treeseed"
+          scope: "@fractalsynapse"
           cache: npm
           cache-dependency-path: packages/ts-sdk/package-lock.json
 
@@ -908,7 +908,7 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           tag="${GITHUB_REF_NAME#v}"
           if [[ "$tag" != "$version" ]]; then
-            echo "Release tag '${GITHUB_REF_NAME}' does not match @treeseed/treedx version '${version}'." >&2
+            echo "Release tag '${GITHUB_REF_NAME}' does not match @fractalsynapse/treedx version '${version}'." >&2
             exit 1
           fi
 
