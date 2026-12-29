@@ -39,9 +39,11 @@ TreeSeed regression when TypeScript SDK changes affect package dependency
 behavior.
 
 On release-path pushes, the integrated workflow builds and uploads package
-artifacts after the required service profile gates pass. On semantic version
-tag pushes, the same jobs publish packages to npm, PyPI, crates.io, and Hex
-through the GitHub `production` environment.
+artifacts after the required service profile gates pass. The tagged
+[candidate promotion workflow](../../.github/workflows/publish.yml) publishes
+the exact sealed archives and images, verifies their registry checksums, and
+creates the GitHub release. Candidate builds and archive jobs retain their
+environment protection without creating GitHub deployment records.
 
 ## Local Verification
 
@@ -128,41 +130,30 @@ without a `v` prefix, matching the Docker publishing policy.
 
 ## Release Version Bump
 
-Git does not provide a native hook that runs before `git tag`, so use the
-checked-in release helper instead of creating tags by hand:
+Prepare the version on a review branch with the checked-in version helper:
 
 ```bash
-scripts/release/release-tag.sh 0.1.2
-git push origin HEAD
-git push origin 0.1.2
+scripts/release/bump-release-version.ts 0.3.0-rc.19
+npm --prefix release run check-tag -- 0.3.0-rc.19
 ```
 
-The helper updates the service version and all public SDK package versions,
-creates a release commit, and then creates the matching tag. It refuses to run
-from a dirty worktree so unrelated edits do not land in the release commit.
+Land the version through review on `staging` for an RC or `main` for a stable
+release. Wait for the Release Gate and candidate sealing on that exact branch
+head. Tag the sealed commit and push the tag without a `v` prefix. For example:
 
-To install a local shorthand:
+1. Create `0.3.0-rc.19` at the sealed `staging` commit.
+2. Push that tag to start versioned publication in the `staging` environment.
+3. Verify the GitHub prerelease, both versioned GHCR image digests, and the
+   four SDK registry readbacks. Confirm the tag's GitHub deployment succeeded.
 
-```bash
-git config alias.release-tag '!scripts/release/release-tag.sh'
-```
-
-Then run:
-
-```bash
-git release-tag 0.1.2
-```
-
-If a worktree already contains intentional release fixes, update only the
-version files and commit everything together:
-
-```bash
-scripts/release/bump-release-version.ts 0.1.2
-```
+Stable tags use the same checks in `production` on the sealed `main` commit
+and set npm's `latest` dist-tag and the latest GitHub release. RC tags update
+npm's `rc` dist-tag and preserve `latest`.
 
 ## Package Registry Setup
 
-Create a GitHub environment named `production`. Add these environment secrets:
+Configure the `staging` and `production` environments with publisher
+credentials scoped to their respective release workflows:
 
 - `NPM_TOKEN`: npm automation token with publish access to the `@treeseed`
   scope. The TypeScript package publishes as `@treeseed/treedx` with public

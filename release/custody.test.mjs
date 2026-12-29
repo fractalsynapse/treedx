@@ -11,8 +11,22 @@ test('tag promotion consumes sealed artifacts and contains no build command', ()
   assert.match(promotion, /Download exact accepted candidate/u);
   assert.doesNotMatch(promotion, /(?:docker\s+build(?:\s|$)|docker\/build-push-action|npm\s+(?:run\s+)?build|python\s+-m\s+build|cargo\s+(?:build|package|publish)|mix\s+hex\.build)/u);
   assert.match(promotion, /custody -- verify/u);
-  assert.match(workflow, /environment: \$\{\{ contains\(github\.ref_name, '-'\) && 'staging' \|\| 'production' \}\}/u);
+  assert.match(promotion, /name: \$\{\{ contains\(github\.ref_name, '-'\) && 'staging' \|\| 'production' \}\}/u);
   assert.match(workflow, /candidate_branch=staging; else candidate_branch=main/u);
+});
+
+test('tag promotion waits for custody validation on a clean runner and owns the release deployment', () => {
+  const workflow = readFileSync('.github/workflows/publish.yml', 'utf8');
+  const gate = readFileSync('.github/workflows/release-gate.yml', 'utf8');
+  const promotion = workflow.slice(workflow.indexOf('  promote:'), workflow.indexOf('  promotion-does-not-build:'));
+  const validation = workflow.slice(workflow.indexOf('  promotion-does-not-build:'), workflow.indexOf('  resume-promotion:'));
+  assert.match(promotion, /^    needs: promotion-does-not-build$/mu);
+  assert.match(promotion, /\/releases\/tag\//u);
+  assert.doesNotMatch(promotion, /deployment: false/u);
+  assert.match(validation, /npm ci --ignore-scripts[^\n]*\n\s+working-directory: release\n\s+- run: node --test release\/custody.test.mjs/u);
+  assert.equal(workflow.slice(0, workflow.indexOf('  promote:')).match(/deployment: false/gu)?.length, 2);
+  assert.equal(gate.match(/name: production\n\s+deployment: false/gu)?.length, 4);
+  assert.equal(JSON.parse(readFileSync('packages/ts-sdk/package.json', 'utf8')).repository.url, 'git+https://github.com/fractalsynapse/treedx.git');
 });
 
 test('release gate verifies while the OCI workflow owns registry writes', () => {
