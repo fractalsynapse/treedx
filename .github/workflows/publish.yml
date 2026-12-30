@@ -78,7 +78,9 @@ jobs:
     if: github.repository == 'fractalsynapse/treedx' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     needs: candidate-package
     permissions: { contents: read, packages: write }
-    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      deployment: false
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -110,7 +112,9 @@ jobs:
   candidate-seal:
     if: github.repository == 'fractalsynapse/treedx' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     needs: candidate-build
-    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      deployment: false
     runs-on: ubuntu-24.04
     permissions: { actions: read, contents: read, packages: write }
     steps:
@@ -199,9 +203,12 @@ jobs:
 
   promote:
     if: github.repository == 'fractalsynapse/treedx' && startsWith(github.ref, 'refs/tags/')
+    needs: promotion-does-not-build
     runs-on: ubuntu-24.04
     permissions: { actions: read, contents: write, id-token: write, packages: write }
-    environment: ${{ contains(github.ref_name, '-') && 'staging' || 'production' }}
+    environment:
+      name: ${{ contains(github.ref_name, '-') && 'staging' || 'production' }}
+      url: ${{ format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, github.ref_name) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
@@ -225,6 +232,10 @@ jobs:
           gh run download "$run_id" --name "treedx-candidate-${GITHUB_SHA}" --dir candidate
           npm --prefix release run check-tag
           npm --prefix release run custody -- verify candidate/release-evidence-v1.json
+          npm_package="$(node -p "require('./packages/ts-sdk/package.json').name")"
+          jq -e --arg name "$npm_package" --arg version "$GITHUB_REF_NAME" \
+            'any(.packages[]; .name == $name and .version == $version)' candidate/release-evidence-v1.json >/dev/null
+          echo "TREEDX_NPM_PACKAGE=$npm_package" >> "$GITHUB_ENV"
       - name: Check sealed image digests in GHCR
         shell: bash
         run: |
@@ -235,10 +246,13 @@ jobs:
               test "$observed" = "${identity#*@}"
             done
       - id: before
-        run: echo "latest=$(npm view @treeseed/treedx dist-tags.latest)" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          tags="$(node release/npm-dist-tags.ts "$TREEDX_NPM_PACKAGE")"
+          latest="$(jq -r '.latest // ""' <<<"$tags")"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
       - name: Publish exact SDK archives
         env:
-          NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}"
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: "${{ secrets.PYPI_API_TOKEN }}"
           CARGO_REGISTRY_TOKEN: "${{ secrets.CARGO_REGISTRY_TOKEN }}"
@@ -246,15 +260,17 @@ jobs:
         run: |
           set -euo pipefail
           version="$GITHUB_REF_NAME"
+          npm_tag=latest
+          if [[ "$version" == *-* ]]; then npm_tag=rc; fi
           npm_archive="$(find candidate/npm -maxdepth 1 -name '*.tgz' -print -quit)"
           crate_archive="$(find candidate/rust -maxdepth 1 -name '*.crate' -print -quit)"
           hex_archive="$(find candidate/hex -maxdepth 1 -name '*.tar' -print -quit)"
           readback="$(mktemp -d)"
-          if npm view "@treeseed/treedx@${version}" version >/dev/null 2>&1; then
-            curl --fail --location --silent --show-error "https://registry.npmjs.org/@treeseed/treedx/-/treedx-${version}.tgz" -o "$readback/npm.tgz"
+          if npm view "${TREEDX_NPM_PACKAGE}@${version}" version >/dev/null 2>&1; then
+            curl --fail --location --silent --show-error "https://registry.npmjs.org/${TREEDX_NPM_PACKAGE}/-/treedx-${version}.tgz" -o "$readback/npm.tgz"
             test "$(sha256sum "$npm_archive" | awk '{print $1}')" = "$(sha256sum "$readback/npm.tgz" | awk '{print $1}')"
           else
-            npm publish "$npm_archive" --access public --tag rc --provenance
+            npm publish "$npm_archive" --access public --tag "$npm_tag" --provenance
           fi
           python_version="${version/-rc./rc}"
           if curl --fail --location --silent --show-error "https://pypi.org/pypi/treedx/${python_version}/json" -o "$readback/pypi.json"; then
@@ -293,8 +309,8 @@ jobs:
           done
       - name: Verify registry read-back and publish unchanged assets
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", EXPECTED_LATEST: "${{ steps.before.outputs.latest }}" }
+        shell: bash
         run: |
-          test "$(npm view @treeseed/treedx dist-tags.latest)" = "$EXPECTED_LATEST"
           version="$GITHUB_REF_NAME"
           registry_readback="$(mktemp -d)"
           fetch() {
@@ -305,7 +321,7 @@ jobs:
             done
             return 1
           }
-          fetch "https://registry.npmjs.org/@treeseed/treedx/-/treedx-${version}.tgz" "$registry_readback/npm.tgz"
+          fetch "https://registry.npmjs.org/${TREEDX_NPM_PACKAGE}/-/treedx-${version}.tgz" "$registry_readback/npm.tgz"
           test "$(sha256sum candidate/npm/*.tgz | awk '{print $1}')" = "$(sha256sum "$registry_readback/npm.tgz" | awk '{print $1}')"
           python_version="${version/-rc./rc}"
           fetch "https://pypi.org/pypi/treedx/${python_version}/json" "$registry_readback/pypi.json"
@@ -319,14 +335,27 @@ jobs:
           expected_hex="$(sha256sum candidate/hex/*.tar | awk '{print $1}')"
           fetch "https://hex.pm/api/packages/treedx/releases/${version}" "$registry_readback/hex.json"
           test "$(jq -r '.checksum' "$registry_readback/hex.json")" = "$expected_hex"
+          tags="$(node release/npm-dist-tags.ts "$TREEDX_NPM_PACKAGE")"
+          release_flag=--latest
+          if [[ "$version" == *-* ]]; then
+            test "$(jq -r '.rc // ""' <<<"$tags")" = "$version"
+            test "$(jq -r '.latest // ""' <<<"$tags")" = "$EXPECTED_LATEST"
+            release_flag=--prerelease
+          else
+            test "$(jq -r '.latest // ""' <<<"$tags")" = "$version"
+          fi
           mapfile -d '' assets < <(find candidate -type f -print0)
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --generate-notes --verify-tag --prerelease
+          gh release create "$version" "${assets[@]}" --generate-notes --verify-tag "$release_flag"
 
   promotion-does-not-build:
     if: github.repository == 'fractalsynapse/treedx' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: release
       - run: node --test release/custody.test.mjs
 
   resume-promotion:
@@ -369,7 +398,8 @@ jobs:
           set -euo pipefail
           readback="$(mktemp -d)"
           fetch() { curl --fail --location --silent --show-error -H 'User-Agent: TreeSeed-release-custody/1' "$1" -o "$2"; }
-          fetch "https://registry.npmjs.org/@treeseed/treedx/-/treedx-${RELEASE_TAG}.tgz" "$readback/npm.tgz"
+          npm_package="$(jq -er '.packages[] | select(.name | startswith("@")) | .name' candidate/release-evidence-v1.json)"
+          fetch "https://registry.npmjs.org/${npm_package}/-/treedx-${RELEASE_TAG}.tgz" "$readback/npm.tgz"
           test "$(sha256sum candidate/npm/*.tgz | awk '{print $1}')" = "$(sha256sum "$readback/npm.tgz" | awk '{print $1}')"
           python_version="${RELEASE_TAG/-rc./rc}"
           fetch "https://pypi.org/pypi/treedx/${python_version}/json" "$readback/pypi.json"

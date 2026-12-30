@@ -4,13 +4,13 @@ defmodule TreeDxSdk.MixProject do
   def project do
     [
       app: :treedx,
-      version: "0.3.0-rc.18",
+      version: "0.3.0",
       elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
       description: "Generic Elixir SDK for TreeDX.",
       package: [
         licenses: ["Apache-2.0"],
-        links: %{"Repository" => "https://github.com/treeseed-ai/treedx"},
+        links: %{"Repository" => "https://github.com/fractalsynapse/treedx"},
         files: ["lib", "mix.exs", "README.md", "sdk-manifest.yaml"]
       ],
       deps: deps()

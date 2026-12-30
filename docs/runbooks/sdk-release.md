@@ -39,9 +39,11 @@ TreeSeed regression when TypeScript SDK changes affect package dependency
 behavior.
 
 On release-path pushes, the integrated workflow builds and uploads package
-artifacts after the required service profile gates pass. On semantic version
-tag pushes, the same jobs publish packages to npm, PyPI, crates.io, and Hex
-through the GitHub `production` environment.
+artifacts after the required service profile gates pass. The tagged
+[candidate promotion workflow](https://github.com/fractalsynapse/treedx/blob/main/.github/workflows/publish.yml) publishes
+the exact sealed archives and images, verifies their registry checksums, and
+creates the GitHub release. Candidate builds and archive jobs retain their
+environment protection without creating GitHub deployment records.
 
 ## Local Verification
 
@@ -128,45 +130,31 @@ without a `v` prefix, matching the Docker publishing policy.
 
 ## Release Version Bump
 
-Git does not provide a native hook that runs before `git tag`, so use the
-checked-in release helper instead of creating tags by hand:
+Prepare the version on a review branch with the checked-in version helper:
 
 ```bash
-scripts/release/release-tag.sh 0.1.2
-git push origin HEAD
-git push origin 0.1.2
+scripts/release/bump-release-version.ts 0.3.0-rc.21
+npm --prefix release run check-tag -- 0.3.0-rc.21
 ```
 
-The helper updates the service version and all public SDK package versions,
-creates a release commit, and then creates the matching tag. It refuses to run
-from a dirty worktree so unrelated edits do not land in the release commit.
+Land the version through review on `staging` for an RC or `main` for a stable
+release. Wait for the Release Gate and candidate sealing on that exact branch
+head. Tag the sealed commit and push the tag without a `v` prefix. For example:
 
-To install a local shorthand:
+1. Create `0.3.0-rc.21` at the sealed `staging` commit.
+2. Push that tag to start versioned publication in the `staging` environment.
+3. Verify the GitHub prerelease, both versioned GHCR image digests, and the
+   four SDK registry readbacks. Confirm the tag's GitHub deployment succeeded.
 
-```bash
-git config alias.release-tag '!scripts/release/release-tag.sh'
-```
-
-Then run:
-
-```bash
-git release-tag 0.1.2
-```
-
-If a worktree already contains intentional release fixes, update only the
-version files and commit everything together:
-
-```bash
-scripts/release/bump-release-version.ts 0.1.2
-```
+Stable tags use the same checks in `production` on the sealed `main` commit
+and set npm's `latest` dist-tag and the latest GitHub release. RC tags update
+npm's `rc` dist-tag and preserve `latest`.
 
 ## Package Registry Setup
 
-Create a GitHub environment named `production`. Add these environment secrets:
+Configure the `staging` and `production` environments with publisher
+credentials scoped to their respective release workflows:
 
-- `NPM_TOKEN`: npm automation token with publish access to the `@treeseed`
-  scope. The TypeScript package publishes as `@treeseed/treedx` with public
-  access.
 - `PYPI_API_TOKEN`: PyPI API token. Use username `__token__`; the workflow
   supplies it automatically. For the first release, use an account token if a
   project-scoped token cannot exist yet, then replace it with a project-scoped
@@ -181,8 +169,6 @@ Image jobs publish to GHCR using the repository `GITHUB_TOKEN`. See the
 Before the first tagged release, reserve or create the package identities where
 the registry allows it:
 
-- npm: ensure the `@treeseed` scope exists and the token can publish public scoped
-  packages.
 - PyPI: confirm `treedx` is available. The first publish may need an
   account-wide token; after that, use a project-scoped token.
 - crates.io: confirm `treedx` is available and the token owner should be
@@ -192,6 +178,28 @@ the registry allows it:
 
 See `docs/runbooks/sdk-conformance.md` for shared scenario catalog rules and
 current adapter behavior.
+
+### npm publisher setup
+
+The TypeScript release publishes publicly as `@fractalsynapse/treedx`. Published
+versions of `@treeseed/treedx` remain available under the previous package name.
+
+To create the package, a maintainer with publish access to `fractalsynapse`
+signs in using `npm login --auth-type=web`. Download the sealed staging
+candidate and check out its exact commit. Verify the candidate with
+`npm --prefix release run custody -- verify /path/to/release-evidence-v1.json`.
+Publish the npm archive from that candidate using
+`npm publish /path/to/sealed.tgz --ignore-scripts --access public --tag rc`.
+After confirming the published archive matches the seal, tag the staging commit
+to complete the other registry and GitHub release checks.
+
+In the npm package settings, configure GitHub Actions as a trusted publisher
+with owner `fractalsynapse`, repository `treedx`, and workflow `publish.yml`.
+Create entries with the `staging` and `production` GitHub environments and allow
+`npm publish` on both. The promotion job obtains npm access through GitHub OIDC.
+Verify the setup with a new RC tag whose version is absent from npm, then
+compare the registry archive to the seal and verify its GitHub provenance.
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 ## Optional Live Integration
 
@@ -250,7 +258,7 @@ A full release candidate is ready when:
 Python reports `No module named pip`: install `pip` or virtualenv tooling for
 the local Python interpreter. CI uses `actions/setup-python` and upgrades pip.
 
-TypeScript or TreeSeed reports missing `dist` from `@treeseed/treedx`: run
+TypeScript or TreeSeed reports missing `dist` from `@fractalsynapse/treedx`: run
 `npm run build` in `packages/ts-sdk` before focused `packages/trsd-sdk`
 regression.
 

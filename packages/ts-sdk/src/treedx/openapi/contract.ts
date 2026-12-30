@@ -2,7 +2,7 @@
 
 export const TREEDX_OPENAPI_CONTRACT = {
   "schema": "treedx.openapi-contract/v1",
-  "packageVersion": "0.3.0-rc.18",
+  "packageVersion": "0.3.0",
   "openapiVersion": "0.11.1",
   "openapiSha256": "sha256:777e749f8c3715f28214233a714e65cc7565f6b80582c61626425eb9b26088a1",
   "operationInventorySha256": "sha256:9c8b18ae0ac3c645ba62b17fb03c6573941e13264d8459ae1451fc892f1f784b",

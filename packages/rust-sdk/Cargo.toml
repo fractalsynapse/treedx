@@ -1,10 +1,10 @@
 [package]
 name = "treedx"
-version = "0.3.0-rc.18"
+version = "0.3.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "Generic Rust SDK for TreeDX."
-repository = "https://github.com/treeseed-ai/treedx"
+repository = "https://github.com/fractalsynapse/treedx"
 readme = "README.md"
 include = [
 	"Cargo.toml",

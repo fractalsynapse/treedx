@@ -867,8 +867,10 @@ jobs:
       needs.test-rust-sdk.result == 'success' &&
       needs.test-elixir-sdk.result == 'success'
     runs-on: ubuntu-24.04
-    name: Publish TypeScript SDK
-    environment: production
+    name: Package TypeScript SDK
+    environment:
+      name: production
+      deployment: false
     permissions:
       contents: read
 
@@ -881,7 +883,7 @@ jobs:
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
-          scope: "@treeseed"
+          scope: "@fractalsynapse"
           cache: npm
           cache-dependency-path: packages/ts-sdk/package-lock.json
 
@@ -906,7 +908,7 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           tag="${GITHUB_REF_NAME#v}"
           if [[ "$tag" != "$version" ]]; then
-            echo "Release tag '${GITHUB_REF_NAME}' does not match @treeseed/treedx version '${version}'." >&2
+            echo "Release tag '${GITHUB_REF_NAME}' does not match @fractalsynapse/treedx version '${version}'." >&2
             exit 1
           fi
 
@@ -922,22 +924,6 @@ jobs:
           name: ts-sdk-npm-package
           path: packages/ts-sdk/release-artifacts/*.tgz
           if-no-files-found: error
-
-      - name: Publish npm package
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          if [[ "$version" == *-* ]]; then
-            npm publish --access public --tag rc
-          else
-            echo "Stable npm publication requires a separately governed workflow." >&2
-            exit 1
-          fi
-        working-directory: packages/ts-sdk
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   package-python-sdk:
     needs:
@@ -961,7 +947,9 @@ jobs:
       needs.test-elixir-sdk.result == 'success'
     runs-on: ubuntu-24.04
     name: Publish Python SDK
-    environment: production
+    environment:
+      name: production
+      deployment: false
     permissions:
       contents: read
 
@@ -1048,7 +1036,9 @@ jobs:
       needs.test-elixir-sdk.result == 'success'
     runs-on: ubuntu-24.04
     name: Publish Rust SDK
-    environment: production
+    environment:
+      name: production
+      deployment: false
     permissions:
       contents: read
 
@@ -1127,7 +1117,9 @@ jobs:
       needs.test-elixir-sdk.result == 'success'
     runs-on: ubuntu-24.04
     name: Publish Elixir SDK
-    environment: production
+    environment:
+      name: production
+      deployment: false
     permissions:
       contents: read
 
