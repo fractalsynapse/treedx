@@ -29,5 +29,10 @@ services:
     x-platfolio:
       public: true
       healthPath: /api/v1/ready
+      secrets:
+        - name: SHARED_SERVICE_PROVISIONER_TOKEN
+          source: customer-held
+        - name: TREEDX_SECRET_KEY_BASE
+          source: customer-held
 volumes:
   treedx-data: {}
