@@ -1,6 +1,6 @@
 services:
   treedx-api:
-    image: ghcr.io/fractalsynapse/treedx@sha256:ab4ea2422d8345caaec4e6cf31cfa2da7c6cdfbe9e84f1715b0ed16c952ce07c
+    image: ghcr.io/fractalsynapse/treedx@sha256:a5d810258655af8cb3ebaf7fdee25b95f7c9643ca54cd248aaac74ef6a63e7e8
     expose:
       - "4000"
     volumes:
